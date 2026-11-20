@@ -24,3 +24,4 @@
 - Stage 2 must write a project-aware `motion-plan.json`; keep motion restrained and reviewable rather than adding effects to fill space. FFmpeg owns cuts/audio/timing, Remotion owns the approved visual layer, and FFmpeg/ffprobe own final QA.
 - Stage 5 uses the delivery service, keeps the EDL hash unchanged, QA-checks video variants, and writes verified SHA-256 entries to a durable destination.
 - Do not download ASR models, CUDA, GPU drivers, or large media in CI. The dedicated Remotion job may install locked npm packages and Chrome Headless Shell; GPU support remains optional.
+- GitHub scanning: CodeQL code scanning runs in GitHub's default setup (no workflow file) on `master`, pull requests to it, and weekly; secret scanning blocks pushes containing secrets. Check open alerts with `gh api repos/bartlomiejborzucki/social-video-agent/code-scanning/alerts` and `.../dependabot/alerts` before a release.
