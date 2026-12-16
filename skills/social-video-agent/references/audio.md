@@ -133,9 +133,12 @@ the end card, and records it in the render manifest's `audio_bed_applied`
 it chose). Brand QA warns when the bed sits less than 8 LU under the voice,
 is not ducked, or misses a target by more than 2 LU.
 
-Delivery writes the edit twice when it has a bed — with it and without it —
-so that a platform where the sound is added in the app gets a file with no
-music of its own. See Stage 5 in `workflow.md`.
+A render of an edit with a bed writes two files: the video, and
+`NAME-no-music.mp4` beside it (`final/final-no-music.mp4`) — the same
+picture, encoded once, with the speech and effects normalised on their own
+and no bed (`render --no-music-variant` skips it). Delivery delivers both, so
+that a platform where the sound is added in the app gets a file with no music
+of its own. See Stage 5 in `workflow.md`.
 
 A bed shorter than the edit is an error. Set `loop: true` only when the track is
 built to loop; an audible seam is worse than no music.

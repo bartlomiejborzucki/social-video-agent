@@ -205,7 +205,11 @@ def qa(
     ws = Workspace.at(workspace_dir)
     _, edl = _guard(lambda: load_workspace_artifacts(ws))
     if target is None:
-        candidates = sorted(ws.final.glob("*.mp4")) + sorted(ws.previews.glob("*.mp4"))
+        candidates = [
+            video
+            for video in sorted(ws.final.glob("*.mp4")) + sorted(ws.previews.glob("*.mp4"))
+            if not video.stem.endswith("-no-music")
+        ]
         if not candidates:
             err_console.print(f"[red]error:[/red] no rendered video found in {ws.root}")
             raise typer.Exit(1)

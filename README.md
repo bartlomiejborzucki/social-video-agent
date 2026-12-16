@@ -464,7 +464,8 @@ social-video-agent export edit --format fcpxml
 Every delivered video is named `NAME-FINAL.mp4` — the name asked for with
 `--name`, else the edit's, else the recording's — with its variant after it
 (`-no-captions`, `-en`, `-1080x1350`). An edit with a music bed is delivered
-twice, as approved and as `NAME-FINAL-no-music.mp4`, because a bed mixed into
+twice, as approved and as `NAME-FINAL-no-music.mp4` (written by the same
+render, `final/final-no-music.mp4`), because a bed mixed into
 the file and a sound added in an app would play together: the notes printed
 with the delivery say to post the one without music on Instagram Reels and add
 a sound there under the voice, the one with music on TikTok and YouTube

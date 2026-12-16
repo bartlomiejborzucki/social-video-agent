@@ -32,7 +32,7 @@ from social_video.edl.timeline import Timeline
 from social_video.errors import ValidationError
 from social_video.ffmpeg.fonts import default_caption_font
 from social_video.ffmpeg.probe import probe
-from social_video.fsutil import atomic_write_text, utc_timestamp
+from social_video.fsutil import atomic_write_text, sha256_file, utc_timestamp
 from social_video.profiles import load_brand, load_profile
 from social_video.qa.checks import check_render
 from social_video.qa.contact_sheet import boundary_sheets, contact_sheet
@@ -539,6 +539,11 @@ def load_workspace_brand(workspace: Workspace, fallback: str = "default") -> Bra
     return load_brand(fallback)
 
 
+def no_music_path(output: Path) -> Path:
+    """Where a render's copy without its music bed goes: ``NAME-no-music.mp4``."""
+    return output.with_name(f"{output.stem}-no-music{output.suffix}")
+
+
 def stage_render(
     edl: EDL,
     manifest: SourceManifest,
@@ -555,8 +560,12 @@ def stage_render(
     persist_artifacts: bool = True,
     base_name: str | None = None,
     voice_reference: EDL | None = None,
+    music_variant: bool = False,
 ) -> Path:
     """Render ``edl``; returns the output path.
+
+    ``music_variant``: an edit with a music bed also gets ``NAME-no-music.mp4``
+    beside the output, the same picture with the bed left out of the sound.
 
     ``voice_reference``: the whole edit when ``edl`` is an excerpt of it, so
     the voice repair is decided on the whole (see `render_edl`).
@@ -732,6 +741,11 @@ def stage_render(
     from social_video.motion.film import segment_evidence
 
     film_segments = segment_evidence(workspace, edl)
+    quiet_audio = (
+        workspace.cache / f"{output.stem}-no-music.m4a"
+        if music_variant and edl.audio_bed is not None
+        else None
+    )
     manifest_obj = render_edl(
         edl,
         manifest,
@@ -743,6 +757,7 @@ def stage_render(
         shakes=ffmpeg_shakes,
         voice_reference=voice_reference,
         picture_policy=picture_policy,
+        quiet_audio=quiet_audio,
     )
     if renderer is Renderer.REMOTION:
         from social_video.remotion import render_motion_design
@@ -873,6 +888,17 @@ def stage_render(
         manifest_obj.caption_features = applied_caption_features if captions is not None else []
         if caption_layout is not None and captions is not None:
             manifest_obj.caption_layout = caption_layout.evidence()
+    if quiet_audio is not None and quiet_audio.is_file():
+        from social_video.edl.render import mux_audio
+
+        quiet_video = mux_audio(output, quiet_audio, no_music_path(output))
+        quiet_audio.unlink(missing_ok=True)
+        manifest_obj.no_music_output = str(quiet_video)
+        manifest_obj.no_music_sha256 = sha256_file(quiet_video)
+        log.info("without the music bed: %s", quiet_video)
+    elif music_variant and workspace.root.resolve() in no_music_path(output).resolve().parents:
+        # A copy left from an earlier render with a bed is not this render.
+        no_music_path(output).unlink(missing_ok=True)
     manifest_obj.captions_burned = captions is not None
     manifest_obj.logo_applied = bool(
         contract
@@ -1510,7 +1536,9 @@ def run_edit(
     if profile.captions_enabled and not skip_captions:
         track, caption_file = stage_captions(transcript, edl, workspace, brand)
 
-    output = stage_render(edl, manifest, workspace, quality=quality, captions=caption_file)
+    output = stage_render(
+        edl, manifest, workspace, quality=quality, captions=caption_file, music_variant=True
+    )
     report = stage_qa(output, edl, workspace, captions=track)
     return output, report
 

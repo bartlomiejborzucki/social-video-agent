@@ -145,21 +145,27 @@ def deliver_workspace(
             target = destination / final_name(name, "no-music")
             quiet_edl = edl.model_copy(deep=True)
             quiet_edl.audio_bed = None
-            stage_render(
-                quiet_edl,
-                manifest,
-                workspace,
-                quality="final",
-                captions=_caption_path,
-                output=target,
-                renderer=renderer,
-                motion_plan=motion_plan,
-                remotion_license_attestation=attestation,
-                audio_cleanup=keep_audio,
-                picture_correction=keep_picture,
-                persist_artifacts=False,
-                base_name="no-music",
-            )
+            rendered_quiet = _rendered_without_music(workspace)
+            if rendered_quiet is not None:
+                # Written by the same render as the approved final: the same
+                # picture, so it is copied rather than rendered again.
+                _copy_atomic(rendered_quiet, target)
+            else:
+                stage_render(
+                    quiet_edl,
+                    manifest,
+                    workspace,
+                    quality="final",
+                    captions=_caption_path,
+                    output=target,
+                    renderer=renderer,
+                    motion_plan=motion_plan,
+                    remotion_license_attestation=attestation,
+                    audio_cleanup=keep_audio,
+                    picture_correction=keep_picture,
+                    persist_artifacts=False,
+                    base_name="no-music",
+                )
             items.append(
                 _video_item(target, quiet_edl, caption_track, destination, specs, contract, limit)
             )
@@ -379,6 +385,29 @@ def _hook_variant_items(
             )
         )
     return items
+
+
+def _rendered_without_music(workspace: Workspace) -> Path | None:
+    """The approved final's own copy without its bed, if that render wrote one.
+
+    Trusted only while it is the file the render recorded: a later render
+    without a bed, or an edited copy, falls back to rendering it again.
+    """
+    from social_video.schemas.qa import RenderManifest
+
+    path = workspace.renders / "final.manifest.json"
+    if not path.is_file():
+        return None
+    try:
+        approved = load_artifact(RenderManifest, path)
+    except ValidationError:
+        return None
+    if not approved.no_music_output or not approved.no_music_sha256:
+        return None
+    quiet = Path(approved.no_music_output)
+    if not quiet.is_file() or sha256_file(quiet) != approved.no_music_sha256:
+        return None
+    return quiet
 
 
 def _approved_switches(workspace: Workspace) -> tuple[bool, bool]:

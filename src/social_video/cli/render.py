@@ -156,6 +156,11 @@ def render(
         help="Apply the project's measured picture correction. Off renders the picture "
         "as recorded.",
     ),
+    music_variant: bool = typer.Option(
+        True,
+        "--music-variant/--no-music-variant",
+        help="With a music bed, also write NAME-no-music.mp4: the same picture without the bed.",
+    ),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Render the EDL already in a workspace. Deterministic and repeatable."""
@@ -235,11 +240,13 @@ def render(
             remotion_license_attestation=attestation,
             audio_cleanup=audio_cleanup,
             picture_correction=picture_correction,
+            music_variant=music_variant,
         )
     )
     elapsed = time.monotonic() - started
     cleanup = _rendered_audio_cleanup(ws, rendered)
     picture = _rendered_picture(ws, rendered)
+    music = _rendered_music(ws, rendered)
     if as_json:
         console.print_json(
             json.dumps(
@@ -251,6 +258,7 @@ def render(
                     "estimate": estimate.to_dict() if estimate else None,
                     "audio_cleanup": cleanup,
                     "picture": picture,
+                    "music": music,
                 },
                 ensure_ascii=False,
             )
@@ -259,6 +267,47 @@ def render(
     console.print(f"[green]rendered[/green] {rendered} in {elapsed:.0f} s", soft_wrap=True)
     _print_audio_cleanup(cleanup)
     _print_picture(picture)
+    _print_music(music)
+
+
+def _rendered_music(workspace, rendered: Path) -> dict:
+    """The bed's measured level and the copy without it, from the render manifest."""
+    from social_video.schemas.base import load_artifact
+    from social_video.schemas.qa import RenderManifest
+
+    path = workspace.renders / f"{rendered.stem}.manifest.json"
+    if not path.is_file():
+        return {}
+    try:
+        manifest = load_artifact(RenderManifest, path)
+    except SocialVideoError:
+        return {}
+    if not manifest.audio_bed_applied:
+        return {}
+    return {**manifest.audio_bed_applied, "no_music_output": manifest.no_music_output}
+
+
+def _print_music(music: dict) -> None:
+    """Where the bed landed against the voice, and where the copy without it is."""
+    if not music:
+        return
+    from social_video.edl.bed import level_problems
+
+    parts = []
+    for key, name in (("under_speech", "under the voice"), ("under_endcard", "under the end card")):
+        if music.get(f"{key}_lufs") is None:
+            continue
+        target = music.get(f"{key}_target_lufs")
+        aim = f" (target {target:g})" if target is not None else ""
+        parts.append(f"{name} {music[f'{key}_lufs']:g} LUFS{aim}")
+    if parts:
+        console.print(f"music: {', '.join(parts)}; voice {music.get('voice_lufs', -14):g} LUFS")
+    for problem in level_problems(music):
+        console.print(f"[yellow]music:[/yellow] {escape(problem)}", soft_wrap=True)
+    for note in music.get("notes") or []:
+        console.print(f"[dim]music: {escape(str(note))}[/dim]", soft_wrap=True)
+    if music.get("no_music_output"):
+        console.print(f"without music: {music['no_music_output']}", soft_wrap=True)
 
 
 def _rendered_picture(workspace, rendered: Path) -> dict:

@@ -311,8 +311,12 @@ recording's id. `final/final.mp4` in the workspace is Stage 4's artifact and
 keeps its name. Tell the user which file is the finished one by its name.
 
 **With music and without.** When the edit has an `audio_bed` and
-`--with-captions` is delivered, Stage 5 also renders the same edit without the
-bed as `NAME-FINAL-no-music.mp4` (`--one-audio` skips it). A bed mixed into the
+`--with-captions` is delivered, Stage 5 also delivers the same edit without the
+bed as `NAME-FINAL-no-music.mp4` (`--one-audio` skips it). The render of the
+approved final already wrote that copy (`final/final-no-music.mp4`: the same
+picture, the speech normalised on its own), so delivery copies it; it renders
+it again only when that copy is missing or no longer the one the render
+recorded. A bed mixed into the
 file and a sound added in an app play together, so the two ways of having
 music need different files. The manifest's `posting_notes`, printed after the
 delivery, say which goes where; relay them:

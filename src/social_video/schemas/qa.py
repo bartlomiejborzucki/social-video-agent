@@ -124,6 +124,10 @@ class RenderManifest(Artifact):
     #: against evidence rather than against the EDL's own intent.
     audio_bed_applied: dict = Field(default_factory=dict)
     sound_effects_applied: int = Field(default=0, ge=0)
+    #: The same render without its music bed, written beside it: the same
+    #: picture, the speech and effects normalised on their own.
+    no_music_output: str | None = None
+    no_music_sha256: str | None = None
     #: The voice-cleanup policy in force, and what the measurement justified.
     #: Recorded so a listener can tell what was changed and turn it off, and so
     #: QA can check the repair against its ceilings rather than against intent.

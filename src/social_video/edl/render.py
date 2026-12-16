@@ -57,7 +57,7 @@ from social_video.ffmpeg.probe import (
     resolve_output_fps,
 )
 from social_video.ffmpeg.run import has_libass, has_libzimg, run_ffmpeg
-from social_video.fsutil import atomic_copy, utc_timestamp
+from social_video.fsutil import atomic_copy, atomic_target, utc_timestamp
 from social_video.grades import grade_filter
 from social_video.paths import app_home
 from social_video.schemas.edl import (
@@ -756,6 +756,7 @@ def render_edl(
     shakes: list[ShakeWindow] | None = None,
     voice_reference: EDL | None = None,
     picture_policy: str = "none",
+    quiet_audio: Path | None = None,
 ) -> RenderManifest:
     """Render an EDL to a file. Returns a manifest describing what was made.
 
@@ -763,7 +764,9 @@ def render_edl(
     captions it draws are the ones that were measured. ``voice_reference`` is
     the whole edit an excerpt comes from: the voice is measured on it, so a
     6 s preview gets the repair the full render gets, not one decided from
-    6 s of noise floor.
+    6 s of noise floor. ``quiet_audio``: with a music bed, also write the
+    audio without it there (AAC in M4A, normalised on its own), for a copy of
+    the video with no music (`mux_audio`).
     """
     warnings = validate_edl(edl, manifest)
     for warning in warnings:
@@ -875,6 +878,8 @@ def render_edl(
         rendered = probe(output)
     finally:
         staged.unlink(missing_ok=True)
+    if quiet_audio is not None and mix.bed_input is not None:
+        _render_quiet_audio(edl, render_ranges, inputs, mix, cleanup, quality, hold, quiet_audio)
     return RenderManifest(
         output=str(output),
         edl=edl.name,
@@ -1079,6 +1084,57 @@ def _audio_bed_evidence(
     if edl.audio_bed is None or mix.bed_input is None:
         return {}
     return bed_evidence(edl.audio_bed, levels, measured or {})
+
+
+def _render_quiet_audio(
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    inputs: list[str],
+    mix: AudioMix,
+    cleanup: VoiceCleanup,
+    quality: Quality,
+    hold: float,
+    target: Path,
+) -> Path:
+    """The render's audio without its bed: the same speech, cleanup and effects.
+
+    Normalised on its own, so the voice lands at the same level as in the
+    version with music rather than where the bed's share of the mix left it.
+    """
+    quiet = edl.model_copy(update={"audio_bed": None})
+    quiet_mix = AudioMix(sfx_inputs=mix.sfx_inputs)
+    normaliser = _plan_loudness(
+        quiet, render_ranges, inputs, quiet_mix, cleanup, quality, None, hold
+    )
+    graph, label = build_audio_graph(
+        quiet, render_ranges, quiet_mix, cleanup=cleanup.chain, hold=hold
+    )
+    total = sum(media.target_duration for media in render_ranges) + hold
+    if normaliser:
+        graph += f";{label}{normaliser},{_final_audio_chain(total)}[aquiet]"
+        label = "[aquiet]"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_target(target) as partial:
+        run_ffmpeg(
+            ["-y", *inputs, "-filter_complex", graph, "-map", label, "-c:a", "aac",
+             "-b:a", "192k", "-ar", "48000", "-ac", "2", "-f", "mp4", str(partial)],
+            desc=f"audio without the music bed for {target.name}",
+            timeout=14400,
+        )  # fmt: skip
+    return target
+
+
+def mux_audio(video: Path, audio: Path, output: Path) -> Path:
+    """``video``'s picture, untouched, with ``audio`` as its sound."""
+    with atomic_target(output) as partial:
+        run_ffmpeg(
+            ["-y", "-v", "error", "-i", str(video), "-i", str(audio), "-map", "0:v:0",
+             "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4",
+             str(partial)],
+            desc=f"copy without music: {output.name}",
+            timeout=3600,
+        )  # fmt: skip
+    return output
 
 
 def _speech_and_key(

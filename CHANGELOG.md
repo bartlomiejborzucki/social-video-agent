@@ -13,6 +13,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   on a loud and a quiet recording. The ducking's threshold, ratio, attack and
   release are flags too, and `music_bed` in the project config sets the
   defaults.
+- A render of an edit with a music bed also writes `NAME-no-music.mp4`
+  beside it: the same picture, encoded once, with the speech normalised on its
+  own and no bed (`render --no-music-variant` skips it). Delivery copies that
+  file instead of rendering the edit a second time.
 - Every render measures the bed in the file, under the voice and under the end
   card, and records it in the render manifest; brand QA reports it against the
   voice and the targets.

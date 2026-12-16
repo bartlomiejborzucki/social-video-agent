@@ -90,3 +90,30 @@ def test_ducking_reads_the_finished_voice_so_a_quiet_recording_still_ducks(
     assert applied["duck"]["key_gain_db"] > 20.0
     # Pulled down under the voice, back up under the end card where nobody speaks.
     assert applied["under_endcard_lufs"] - applied["under_speech_lufs"] > 6.0
+
+
+def test_one_render_also_writes_the_copy_without_music(tmp_path: Path) -> None:
+    from social_video.ffmpeg.probe import probe
+    from social_video.pipeline import stage_render
+    from social_video.schemas.base import load_artifact
+    from social_video.schemas.qa import RenderManifest
+    from social_video.workspace.layout import Workspace
+
+    talk = _talk(tmp_path / "odpowiedz.mp4", -6.0)
+    manifest = build_manifest([talk])
+    ws = Workspace.at(tmp_path / "edit").ensure()
+    bed = _bed(_music(tmp_path / "podklad.m4a"), under_speech_lufs=-24.0)
+    edl = EDL(ranges=[EDLRange(source=manifest.ids[0], start=0.0, end=4.0)], audio_bed=bed)
+    from social_video.schemas.workflow import Renderer
+
+    out = stage_render(edl, manifest, ws, quality="preview", renderer=Renderer.FFMPEG,
+                       music_variant=True)  # fmt: skip
+
+    quiet = out.with_name("preview-no-music.mp4")
+    assert quiet.is_file()
+    record = load_artifact(RenderManifest, ws.renders / "preview.manifest.json")
+    assert record.no_music_output == str(quiet) and record.no_music_sha256
+    assert abs(probe(quiet).duration - probe(out).duration) < 0.05
+    # No bed in the copy; the bed is in the render.
+    assert _band_lufs(quiet, 0.5, 3.5) < -50.0
+    assert _band_lufs(out, 0.5, 3.5) > -30.0
