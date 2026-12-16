@@ -1180,9 +1180,13 @@ def _bed_stem_level(
     total = sum(media.target_duration for media in render_ranges) + hold
     parts, speech = _speech_and_key(edl, render_ranges, cleanup, hold)
     speech, bed = add_bed_branch(parts, speech, edl.audio_bed, mix.bed_input, total, levels)
-    parts.append(f"{speech}anullsink")
+    # The speech is mixed in silenced, not dropped into anullsink: ffmpeg 8
+    # ends the whole split there once the sink stops, and the bed with it,
+    # so a window after the last word (the end card) measured nothing.
+    parts.append(f"{speech}volume=0[spsilent]")
     parts.append(
-        f"{bed}volume={final_gain_db:.2f}dB,"
+        f"{bed}[spsilent]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+        f"volume={final_gain_db:.2f}dB,"
         f"atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS[bedwin]"
     )
     measured = measure_loudness(inputs, ";".join(parts), "[bedwin]")
