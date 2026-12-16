@@ -61,6 +61,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Changed
 
+- Dependencies updated: Remotion 4.0.538 -> 4.0.550, React 19.3.0 -> 19.3.1,
+  and the Python lock refreshed (among them mypy 2.5, ctranslate2 4.9,
+  onnxruntime 1.32, opencv 5.1, cryptography 51, pyannote's own libraries).
+  The built-in `@remotion/sfx` effects stay pinned to their 4.0.538 files
+  and hashes.
 - An icon name Tabler Icons does not have is refused with the nearest names it
   does: its words in Tabler's order, the singular, a close spelling
   (`circle-help` -> `help-circle`, `list-checks` -> `list-check`).

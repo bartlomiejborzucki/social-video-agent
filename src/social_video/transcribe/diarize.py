@@ -21,6 +21,7 @@ import os
 from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from social_video.errors import SocialVideoError
 from social_video.schemas.transcript import TokenType, Transcript
@@ -72,10 +73,10 @@ def diarize(audio: Path, *, num_speakers: int | None = None) -> list[Turn]:
             f"could not load {MODEL}: accept its conditions on huggingface.co with the "
             "account whose token is in HF_TOKEN"
         )
-    kwargs = {"num_speakers": num_speakers} if num_speakers else {}
+    kwargs: dict[str, Any] = {"num_speakers": num_speakers} if num_speakers else {}
     result = pipeline(str(audio), **kwargs)
     # pyannote 4 wraps the annotation; 3.x returned it directly.
-    annotation = getattr(result, "speaker_diarization", result)
+    annotation: Any = getattr(result, "speaker_diarization", result)
     turns = [
         Turn(start=float(segment.start), end=float(segment.end), speaker=str(label))
         for segment, _track, label in annotation.itertracks(yield_label=True)
