@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-16
+
 ### Added
 
 - `speech_level_max_gain_db` in the config (default 6, at most 15): how far
