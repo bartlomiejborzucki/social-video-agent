@@ -67,6 +67,8 @@ export type MotionElement = {
   /** Sticker centre as fractions of the output width and height. */
   x_pct?: number;
   y_pct?: number;
+  /** Bubble/process: the card's top edge as a percentage of the output height. */
+  top_pct?: number | null;
   /** List/steps: when each item enters, on the output timeline (its spoken word). */
   item_times?: number[] | null;
   /** Strike: the line that takes the crossed-out one's place. */

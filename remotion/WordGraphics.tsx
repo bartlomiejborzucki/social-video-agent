@@ -208,7 +208,7 @@ const Bubble: React.FC<Props> = ({element, accent, secondary, font, durationInFr
       style={{
         justifyContent: 'flex-start',
         alignItems: 'center',
-        paddingTop: pad.top + 10 * u,
+        paddingTop: element.top_pct != null ? (element.top_pct / 100) * height : pad.top + 10 * u,
         paddingLeft: pad.left,
         paddingRight: pad.right,
         fontFamily: font,
@@ -360,7 +360,7 @@ const Process: React.FC<Props> = ({element, accent, secondary, brandColors = [],
     <AbsoluteFill
       style={{
         justifyContent: 'flex-start',
-        paddingTop: pad.top + 10 * u,
+        paddingTop: element.top_pct != null ? (element.top_pct / 100) * height : pad.top + 10 * u,
         paddingLeft: pad.left,
         paddingRight: pad.right,
         fontFamily: font,

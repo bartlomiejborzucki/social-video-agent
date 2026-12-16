@@ -6,6 +6,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Added
 
+- `top_pct` on a `bubble` or `process`: the card's top edge as a share of the
+  frame's height, to put it under a speaker framed high instead of over the
+  eyes. `motion qa` measures the card where it is drawn.
 - `audio bed --under-speech-lufs -26 --under-endcard-lufs -22`: the music's
   level as loudness in the finished file, under the voice and under a held end
   card. The render measures the speech and the bed and sets the bed's gain

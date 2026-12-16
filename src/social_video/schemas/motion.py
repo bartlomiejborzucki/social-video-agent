@@ -344,6 +344,8 @@ TEXTLESS = frozenset(
         MotionElementType.PROP,
     }
 )
+#: Top-zone cards that may be moved down (or up) by ``top_pct``.
+TOP_PLACED = frozenset({MotionElementType.BUBBLE, MotionElementType.PROCESS})
 #: Types placed by a box (``size_pct``, ``x_pct``, ``y_pct``) rather than a band.
 BOXED = frozenset({MotionElementType.STICKER, MotionElementType.ICON})
 #: Types built from `items` rather than from `text` alone.
@@ -408,6 +410,10 @@ class MotionElement(Artifact):
     #: Centre of the sticker, as fractions of the output width and height.
     x_pct: float = Field(default=0.78, ge=0.0, le=1.0)
     y_pct: float = Field(default=0.3, ge=0.0, le=1.0)
+    #: A bubble's or process card's top edge, as a percentage of the output
+    #: height, instead of just under the top safe margin: lower, to sit under
+    #: a speaker framed high, or higher. Empty keeps the top-zone place.
+    top_pct: float | None = Field(default=None, ge=0.0, le=75.0)
     #: A list's or steps' points, each entering on the word that names it: one
     #: entry per item, a word (its first occurrence) or ``{word, occurrence}``.
     item_at_words: list[WordAnchor] | None = None
@@ -553,6 +559,9 @@ class MotionElement(Artifact):
             if self.position not in allowed:
                 names = ", ".join(p.value for p in allowed) or "none (it has a fixed place)"
                 raise ValueError(f"a {kind} accepts position: {names}")
+        if self.top_pct is not None and self.type not in TOP_PLACED:
+            names = ", ".join(sorted(t.value for t in TOP_PLACED))
+            raise ValueError(f"top_pct places a {names}, not a {kind}")
         if self.type is MotionElementType.LABEL and len(self.text) > 80:
             raise ValueError("a label is a short text over the shot: at most 80 characters")
         if self.type is MotionElementType.HOOK_CARD:

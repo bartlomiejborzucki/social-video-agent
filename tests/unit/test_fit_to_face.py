@@ -91,3 +91,26 @@ def test_the_compositor_is_told_the_fit_and_qa_measures_the_card_as_drawn() -> N
     whole = _Placement(margins=MARGINS, height=H).band(card)
     assert drawn[0] == whole[0] and drawn[1] < whole[1]
     assert drawn[1] * H == pytest.approx(face_clear_line(edl, 4, 8, H), abs=1.0)
+
+
+def test_a_bubble_or_process_card_can_be_placed_lower_than_the_top_zone() -> None:
+    # Kasia framed high: the card goes under her chin instead of over her eyes.
+    card = _process().model_copy(update={"top_pct": 52.0})
+    moved = MotionElement.model_validate(card.model_dump())
+    top, bottom = element_band(moved, height=H, margins=MARGINS)
+    assert top == pytest.approx(0.52)
+    assert bottom - top == pytest.approx(
+        element_band(_process(), height=H, margins=MARGINS)[1]
+        - element_band(_process(), height=H, margins=MARGINS)[0]
+    )
+    # Below the face it needs no shrinking.
+    assert fit_to_face(moved, _edl(0.30), height=H, margins=MARGINS) is None
+    payload = _element_payload(moved, MotionPlan(rationale="r", elements=[moved]), {},
+                               height=H, margins=MARGINS)  # fmt: skip
+    assert payload["top_pct"] == 52.0
+    bubble = MotionElement(type="bubble", start=4, end=6, text="Ania pyta", reason="Pytanie.",
+                           top_pct=40)  # fmt: skip
+    assert element_band(bubble, height=H, margins=MARGINS)[0] == pytest.approx(0.40)
+    with pytest.raises(ValueError, match="top_pct places a bubble, process, not a strike"):
+        MotionElement(type="strike", start=4, end=8, text="Stare", replacement="Nowe",
+                      reason="Zamiana.", top_pct=40)  # fmt: skip

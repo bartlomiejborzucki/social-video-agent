@@ -303,6 +303,13 @@ on the upper third there is no room to clear that as well. A card that still
 covers the face at 70 % is named by `motion qa`; shorten it, or move the
 graphic to another moment.
 
+When the speaker is framed high and a `bubble` or `process` card cannot clear
+the eyes in the top zone, `top_pct` (0-75) puts its top edge at that share of
+the frame's height instead, e.g. `"top_pct": 52` under the chin and over the
+captions. `motion qa` measures it there against faces and captions. There is
+no automatic placement yet: read the face boxes `motion qa` reports and pick
+the value.
+
 **Anchored to the word.** `at_word` + `occurrence` sets a `bubble`, `icon`,
 `kinetic_word`, `inset` or `custom` element's start, as for a sticker. A
 `strike`'s `at_word` is the moment of the stroke and `replace_at_word` the

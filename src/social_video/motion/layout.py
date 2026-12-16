@@ -271,14 +271,15 @@ def element_band(
         # One line of 130 px letters with room for the sparks around it.
         start = top + 20 * u
         return start / height, (start + (130 * 1.1 + 60) * u) / height
+    placed = element.top_pct / 100.0 * height if element.top_pct is not None else None
     if kind is MotionElementType.PROCESS:
         # Title, bar, labels and the closing state, with the card's padding.
-        start = top + 10 * u
+        start = placed if placed is not None else top + 10 * u
         card = (46 * 1.2 + 40 + 30 * 1.3 + 44 * 1.3 + 2 * 26 + 3 * 16) * u
         return start / height, (start + card) / height
     if kind is MotionElementType.BUBBLE:
         # Up to three lines of 46 px type, a note above them, padding and tail.
-        start = top + 10 * u
+        start = placed if placed is not None else top + 10 * u
         card = (3 * 46 * 1.2 + 30 * 1.3 + 2 * 28 + 34) * u
         return start / height, (start + card) / height
     if kind is MotionElementType.STRIKE:
