@@ -6,6 +6,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Added
 
+- `background_color` on an end card with `layout: profiles`: its own
+  background, with black or white text, whichever reads on it. The last
+  episode of a series leaves out `next_label` and `next_text` and ends on
+  `secondary_text` (documented and tested).
 - `top_pct` on a `bubble` or `process`: the card's top edge as a share of the
   frame's height, to put it under a speaker framed high instead of over the
   eyes. `motion qa` measures the card where it is drawn.

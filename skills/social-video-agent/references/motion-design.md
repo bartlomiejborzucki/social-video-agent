@@ -227,6 +227,10 @@ that reaches the final frame never fades out over it.
   fills the frame and sizes itself: a name stays on one line where it can,
   everybody is drawn at the size the longest name and handle need, and
   `next_text` takes up to three lines. Square portraits crop best.
+  `background_color` (`#RRGGBB`) gives the card its own background, e.g. one
+  colour per series; the text turns black or white, whichever reads on it.
+  The last episode leaves out `next_label` and `next_text`: the card then ends
+  with `secondary_text` ("Dziękujemy za cały sezon"), with no next box.
 
 ```json
 {"type": "end_card", "start": 0, "end": 2.6, "hold": true,

@@ -46,6 +46,9 @@ export const ProfilesEndCard: React.FC<{
   const {fps, height} = useVideoConfig();
   const u = height / 1920;
   const people = element.people ?? [];
+  // A card of its own colour takes black or white text, whichever reads on it.
+  const fill = element.background_color ?? background;
+  const ink = element.background_color ? inkOn(element.background_color) : text;
   const row = fitted.people;
   if (!row) {
     return null;
@@ -69,8 +72,8 @@ export const ProfilesEndCard: React.FC<{
         // A tint of the accent over the solid background. The tint fades to
         // nothing, not to the background colour: a see-through centre would
         // show the picture underneath.
-        background: `radial-gradient(circle at 50% 30%, ${rgba(accent, 0.14)} 0%, ${rgba(accent, 0)} 62%), ${background}`,
-        color: text,
+        background: `radial-gradient(circle at 50% 30%, ${rgba(accent, 0.14)} 0%, ${rgba(accent, 0)} 62%), ${fill}`,
+        color: ink,
         alignItems: 'center',
         justifyContent: 'center',
         padding: `${120 * u}px ${80 * u}px`,

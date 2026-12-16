@@ -55,6 +55,8 @@ export type MotionElement = {
   /** End card with people: what comes next, a small label and the line. */
   next_label?: string | null;
   next_text?: string | null;
+  /** End card with people: its own background colour (#RRGGBB). */
+  background_color?: string | null;
   /** End card: lines and sizes measured in Python; links are never split. */
   fitted?: FittedCard | null;
   /** Sticker: one emoji (drawn from the emoji font) or image_source. */

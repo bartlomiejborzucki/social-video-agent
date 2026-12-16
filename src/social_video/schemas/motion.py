@@ -474,6 +474,10 @@ class MotionElement(Artifact):
     kicker: str | None = Field(default=None, max_length=32)
     next_label: str | None = Field(default=None, max_length=32)
     next_text: str | None = Field(default=None, max_length=90)
+    #: An end card with ``layout: profiles``: its own background instead of
+    #: the plan's, e.g. one colour per series. The text takes black or white,
+    #: whichever reads on it.
+    background_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     #: An insert: how it cuts in and out.
     cut_style: InsertCut | None = None
     #: A prop: its id in the project's prop library, and how it is framed.
@@ -681,12 +685,14 @@ class MotionElement(Artifact):
 
     def _check_profiles(self) -> None:
         profiles = self.layout is EndCardLayout.PROFILES
-        given = self.people or self.kicker or self.next_label or self.next_text
+        given = (
+            self.people or self.kicker or self.next_label or self.next_text or self.background_color
+        )
         if not profiles:
             if given:
                 raise ValueError(
-                    "people, kicker, next_label and next_text are only used by an end_card "
-                    "with layout: profiles"
+                    "people, kicker, next_label, next_text and background_color are only used "
+                    "by an end_card with layout: profiles"
                 )
             return
         if not self.people:

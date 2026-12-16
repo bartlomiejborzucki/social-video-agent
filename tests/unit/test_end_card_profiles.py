@@ -173,3 +173,20 @@ def test_a_card_without_people_is_measured_as_before() -> None:
 
     assert set(fitted) == {"title", "max_width"}
     assert fitted["title"]["font_px"] == 72
+
+
+def test_the_last_episode_has_no_next_box_and_a_card_may_take_its_own_colour() -> None:
+    last = _card(series={"part": 6, "total": 6}, next_label=None, next_text=None,
+                 secondary_text="Dziękujemy za cały sezon", background_color="#F4E9D8")  # fmt: skip
+    plan = MotionPlan(rationale="Ostatni odcinek.", elements=[last])
+
+    payload = _element_payload(last, plan, {})
+
+    assert payload["kicker"] == "Odcinek 6 / 6"
+    assert "next" not in payload["fitted"] and payload["next_text"] is None
+    assert payload["background_color"] == "#F4E9D8"
+    with pytest.raises(PydanticValidationError, match="pattern"):
+        _card(background_color="beige")
+    with pytest.raises(PydanticValidationError, match="background_color are only used"):
+        MotionElement(type="end_card", start=10, end=12, text="Koniec", reason="Koniec.",
+                      background_color="#F4E9D8")  # fmt: skip
