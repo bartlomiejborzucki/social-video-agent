@@ -39,6 +39,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   card, and records it in the render manifest; brand QA reports it against the
   voice and the targets.
 
+### Changed
+
+- An icon name Tabler Icons does not have is refused with the nearest names it
+  does: its words in Tabler's order, the singular, a close spelling
+  (`circle-help` -> `help-circle`, `list-checks` -> `list-check`).
+
 ### Fixed
 
 - A transcript whose `source_id` was not the recording the edit plays was

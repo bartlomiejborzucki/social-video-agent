@@ -195,3 +195,18 @@ def test_motion_qa_measures_an_icon_against_faces_and_captions() -> None:
     assert checks["icon at 2.00s clear of captions"].passed
     assert checks["icon at 2.00s within the energy's limit"].passed
     assert not checks["icon at 5.00s clear of captions"].passed
+
+
+def test_an_unknown_icon_name_suggests_the_names_it_was_meant_to_be(
+    tmp_path: Path, fake_registry: list[str]
+) -> None:
+    from social_video.motion.icons import nearest_icons
+
+    names = ["help-circle", "help", "circle", "list-check", "list-details", "checks",
+             "message-circle", "bath"]  # fmt: skip
+    assert nearest_icons("circle-help", names)[0] == "help-circle"
+    assert nearest_icons("list-checks", names)[0] == "list-check"
+    assert nearest_icons("bathh", names) == ["bath"]
+    assert nearest_icons("zzzz", names) == []
+    with pytest.raises(ValidationError, match=r"has no icon 'bth'; did you mean 'bath'\?"):
+        icon_file("bth", tmp_path / "icons")

@@ -90,12 +90,42 @@ def icon_file(name: str, directory: Path | None = None) -> Path:
     """The SVG for ``name``; an icon the set does not have is refused by name."""
     if not NAME.match(name):
         raise ValidationError(f"icon {name!r} is not an icon name (lowercase, e.g. 'bath')")
-    path = icon_library(directory) / f"{name}.svg"
+    library = icon_library(directory)
+    path = library / f"{name}.svg"
     if not path.is_file():
+        near = nearest_icons(name, [svg.stem for svg in library.glob("*.svg")])
+        hint = f"; did you mean {', '.join(repr(n) for n in near)}?" if near else ""
         raise ValidationError(
-            f"{ICON_SET} {ICON_VERSION} has no icon {name!r}; see https://tabler.io/icons"
+            f"{ICON_SET} {ICON_VERSION} has no icon {name!r}{hint} See https://tabler.io/icons"
         )
     return path
+
+
+def nearest_icons(name: str, names: list[str], limit: int = 5) -> list[str]:
+    """Icon names close to ``name``: its words in another order, a plural, a typo.
+
+    Tabler names an icon by its words in its own order ("help-circle", not
+    "circle-help") and mostly in the singular ("list-check"), which is where a
+    remembered name goes wrong; those come first, then names spelled alike.
+    """
+    import difflib
+
+    def stems(text: str) -> tuple[str, ...]:
+        return tuple(sorted(part[:-1] if len(part) > 3 and part.endswith("s") else part
+                            for part in text.split("-")))  # fmt: skip
+
+    wanted = set(stems(name))
+    exact = sorted(n for n in names if stems(n) == tuple(sorted(wanted)))
+    sharing = sorted(
+        (n for n in names if n not in exact and wanted and wanted <= set(stems(n))),
+        key=lambda n: (len(n.split("-")), n),
+    )
+    alike = difflib.get_close_matches(name, names, n=limit, cutoff=0.75)
+    found: list[str] = []
+    for candidate in [*exact, *sharing[:3], *alike]:
+        if candidate != name and candidate not in found:
+            found.append(candidate)
+    return found[:limit]
 
 
 def icon_evidence(name: str, path: Path, at: float) -> dict:

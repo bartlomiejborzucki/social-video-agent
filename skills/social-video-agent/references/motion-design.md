@@ -358,7 +358,9 @@ recording it leads into, less a beat.
   cache at a pinned version and hash; the manifest's `icons_applied` records
   set, version, licence, source and hash. `motion suggest` proposes one only
   for a word in the project's `icon_dictionary` (style.md). At most 0 (`calm`),
-  2 (`lively`) or 4 (`bold`) per reel, counted apart from stickers.
+  2 (`lively`) or 4 (`bold`) per reel, counted apart from stickers. A name
+  the set does not have is refused with the nearest names it does
+  (`circle-help` -> `help-circle`, `list-checks` -> `list-check`).
 - **`process`**: 2–5 stages in the brand colours (never the card's own),
   each entering on its word; a pointer runs through them and `done_text`
   closes it with a tick ("✓ gotowe do snu"). Top only.
