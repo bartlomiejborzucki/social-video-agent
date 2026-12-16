@@ -471,3 +471,41 @@ def test_an_approval_needs_a_name(tmp_path: Path) -> None:
     workspace = Workspace.at(tmp_path / "edit").ensure()
     with pytest.raises(ValidationError, match="--by names the person"):
         approve_edit(workspace, by="  ")
+
+
+def test_motion_review_reads_the_latest_render_and_its_base(tmp_path: Path) -> None:
+    import os
+
+    from social_video.schemas.qa import RenderManifest
+    from social_video.workflow.service import latest_render, review_frames
+    from social_video.workspace.layout import Workspace
+
+    ws = Workspace.at(tmp_path / "edit").ensure()
+    assert review_frames(ws) == ws.previews / "preview.mp4", "nothing rendered yet"
+    preview = ws.previews / "preview.mp4"
+    final = ws.final / "final.mp4"
+    for number, video in enumerate((preview, final, ws.final / "final-no-music.mp4")):
+        video.parent.mkdir(parents=True, exist_ok=True)
+        video.write_bytes(b"render")
+        os.utime(video, (1_000 + number, 1_000 + number))
+    assert latest_render(ws) == final and review_frames(ws) == final
+
+    base = ws.cache / "remotion" / "base-final.mp4"
+    base.parent.mkdir(parents=True, exist_ok=True)
+    base.write_bytes(b"base")
+    save_artifact(
+        RenderManifest(
+            output=str(final),
+            edl="pytanie-i-odpowiedz",
+            base_render=str(base),
+            rendered_at="2026-12-16T00:00:00Z",
+            duration=4,
+            width=1080,
+            height=1920,
+            frame_rate="30/1",
+        ),
+        ws.renders / "final.manifest.json",
+    )
+    assert review_frames(ws) == base, "the compositor's base has no graphics over faces"
+    os.utime(preview, (2_000, 2_000))
+    assert review_frames(ws) == preview, "a newer preview wins; it has no base recorded"

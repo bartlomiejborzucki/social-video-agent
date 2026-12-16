@@ -285,7 +285,11 @@ trzęsie". That is one sticker and one shake, both on the word:
   no animated version is refused with its name.
 - Place it in the safe zone off the face, the caption band and the scene frame:
   `motion qa` measures each sticker against faces (box overlap), the captions
-  while one is up, and the frame, plus its time on screen.
+  while one is up, and the frame, plus its time on screen. Faces are measured
+  on the latest render, final or preview, whichever is newer -- on the
+  compositor's base of that render when there is one, which has no graphics
+  over the faces -- or on `--video`. `motion sheet` and a component's preview
+  use the latest render the same way.
 
 ## Graphics on the word
 

@@ -419,7 +419,9 @@ def motion_variants(
 @motion_app.command("sheet")
 def motion_review_sheet(
     workspace_dir: Path = typer.Option(..., "--workspace", "-w"),
-    video: Path | None = typer.Option(None, "--video", help="Render to review (default: preview)."),
+    video: Path | None = typer.Option(
+        None, "--video", help="Render to review (default: the latest final or preview)."
+    ),
 ) -> None:
     """One labelled frame per graphic, punch-in and transition, for Stage 3 review."""
     from social_video.motion.film import load_registry
@@ -429,7 +431,9 @@ def motion_review_sheet(
     from social_video.workspace.layout import Workspace
 
     ws = Workspace.at(workspace_dir)
-    target = video or ws.previews / "preview.mp4"
+    from social_video.workflow.service import latest_render
+
+    target = video or latest_render(ws) or ws.previews / "preview.mp4"
     films = [
         (s.start_in_output + min(0.6, s.duration * 0.5), f"motion film {s.scene_id}")
         for s in load_registry(ws).segments
@@ -535,7 +539,9 @@ def motion_labels(
 def motion_qa(
     workspace_dir: Path = typer.Option(..., "--workspace", "-w"),
     video: Path | None = typer.Option(
-        None, "--video", help="Render to measure faces on (default: the base render or preview)."
+        None,
+        "--video",
+        help="Render to measure faces on (default: the latest render, or its base).",
     ),
     faces: bool = typer.Option(True, "--faces/--no-faces", help="Measure faces under graphics."),
     as_json: bool = typer.Option(False, "--json"),
@@ -549,6 +555,7 @@ def motion_qa(
     from social_video.schemas.config import BrandContract
     from social_video.schemas.edl import EDL
     from social_video.schemas.motion import MotionPlan
+    from social_video.workflow.service import review_frames
     from social_video.workspace.layout import Workspace
 
     ws = Workspace.at(workspace_dir)
@@ -570,9 +577,8 @@ def motion_qa(
 
             plan, _notes = anchor_to_words(plan, track, duration=edl.total_duration, edl=edl)
             placed = describe_anchors(plan, track, edl)
-        # The Remotion base render has no graphics over the faces.
-        base = ws.cache / "remotion" / "base-preview.mp4"
-        frames = video or (base if base.is_file() else ws.previews / "preview.mp4")
+        # The latest render's Remotion base has no graphics over the faces.
+        frames = video or review_frames(ws)
         provider, note = None, "--no-faces"
         if faces:
             if frames.is_file():

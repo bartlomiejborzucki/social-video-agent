@@ -299,6 +299,29 @@ def latest_render(workspace: Workspace) -> Path | None:
     return max(candidates, key=lambda video: video.stat().st_mtime, default=None)
 
 
+def review_frames(workspace: Workspace) -> Path:
+    """The frames to measure faces on: the latest render's base, or the render.
+
+    The latest final or preview (`latest_render`); when a compositor drew
+    over a base, that base, which has no graphics over the faces. With no
+    render yet, the preview's path, for the caller to say it is missing.
+    """
+    from social_video.schemas.qa import RenderManifest
+
+    render = latest_render(workspace)
+    if render is None:
+        return workspace.previews / "preview.mp4"
+    manifest = workspace.renders / f"{render.stem}.manifest.json"
+    if manifest.is_file():
+        try:
+            base = load_artifact(RenderManifest, manifest).base_render
+        except ValidationError:
+            base = None
+        if base and Path(base).is_file():
+            return Path(base)
+    return render
+
+
 def workflow_status(state: WorkflowState, *, language: str = "en") -> dict[str, Any]:
     missing = _missing_for_stage(state, state.current_stage)
     prompt = _next_prompt(state.current_stage, language)

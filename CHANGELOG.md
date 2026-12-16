@@ -65,6 +65,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- `motion qa` measured faces on the preview's base even after a final render.
+  It now takes the latest render, final or preview, and that render's own
+  base when a compositor drew over one (`--video` still overrides);
+  `motion sheet` and the preview of a custom component do the same.
 - `deliver -o` to another file system could end in "delivered file hash
   mismatch" with nothing to go on. Every copy into the destination is now
   written with plain reads and writes beside its final name and read back

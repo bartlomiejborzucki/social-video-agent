@@ -335,9 +335,9 @@ def preview_component(workspace, plan: MotionPlan, element, *, video: Path | Non
     from social_video.schemas.captions import CaptionCue, CaptionTrack, CaptionWord
     from social_video.schemas.config import BrandContract
     from social_video.schemas.edl import EDL
+    from social_video.workflow.service import review_frames
 
-    base = workspace.cache / "remotion" / "base-preview.mp4"
-    source = video or (base if base.is_file() else workspace.previews / "preview.mp4")
+    source = video or review_frames(workspace)
     if not source.is_file():
         raise ValidationError(f"no render to preview over at {source}; render a preview first")
     begin = max(0.0, element.start - PREVIEW_LEAD_S)
