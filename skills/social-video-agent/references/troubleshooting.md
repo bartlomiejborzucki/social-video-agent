@@ -21,6 +21,12 @@ still needs a decision and what to write. Descriptive values
 automatically, because both change the rendered result. The error names every
 field and the full list is in the repository's `docs/migrations/`.
 
+**Configured files are missing.** `config validate` and `workflow init` list
+every configured path that is not there in one message, relative to the
+project root: the font, title font, logo and icon dictionary stop the
+contract; a missing brandbook, editing guide, intro, outro, b-roll or prop
+folder is listed as a warning and read once it is added.
+
 **Configured font/logo is missing.** Assets resolve relative to the target
 project, never the installed skill. Install the font inside WSL or set
 `font_file`; fix `logo_file` when `logo_usage: required`. Ubuntu bootstrap

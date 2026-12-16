@@ -256,3 +256,39 @@ def test_delivery_manifest_verifies_edl_and_file_hashes(tmp_path: Path) -> None:
     video.write_bytes(b"tampered")
     with pytest.raises(ValidationError, match="hash mismatch"):
         validate_delivery_manifest(manifest)
+
+
+def test_a_fresh_project_hears_about_every_missing_file_at_once(tmp_path: Path) -> None:
+    from social_video.project_config import load_project_config, missing_optional_paths
+
+    project = tmp_path / "projekt"
+    (project / ".social-video").mkdir(parents=True)
+    (project / "docs").mkdir()
+    (project / "docs" / "przewodnik.md").write_text("Spokojne tempo.", encoding="utf-8")
+    config = project / ".social-video" / "config.yaml"
+    config.write_text(
+        "schema_version: 1\nbrandbook: docs/brandbook.md\nediting_guide: docs/przewodnik.md\n"
+        "icon_dictionary: .social-video/icons.yaml\nbroll_library: assets/broll\n"
+        "logo_file: assets/logo.png\ntitle_font_file: assets/tytul.ttf\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValidationError) as raised:
+        load_project_config(config)
+
+    message = str(raised.value)
+    assert message.startswith("3 configured project files do not exist")
+    for line in ("title_font_file: assets/tytul.ttf", "logo_file: assets/logo.png",
+                 "icon_dictionary: .social-video/icons.yaml", "brandbook: docs/brandbook.md",
+                 "broll_library: assets/broll"):  # fmt: skip
+        assert line in message
+    assert "przewodnik" not in message
+
+    config.write_text(
+        "schema_version: 1\nbrandbook: docs/brandbook.md\nbroll_library: assets/broll\n",
+        encoding="utf-8",
+    )
+    assert missing_optional_paths(config) == [
+        "brandbook: docs/brandbook.md",
+        "broll_library: assets/broll",
+    ]

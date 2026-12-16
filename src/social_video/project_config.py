@@ -415,8 +415,63 @@ def _resolve_asset(value: str, root: Path, *, must_exist: bool = True) -> Path:
     return resolved
 
 
+#: Configured files the contract is compiled from: a missing one stops it.
+REQUIRED_FILES = ("font_file", "title_font_file", "logo_file", "icon_dictionary")
+#: Configured files and folders read when there, recorded as unknown when not.
+OPTIONAL_PATHS = (
+    "brandbook", "editing_guide", "intro", "outro", "broll_library", "prop_library",
+)  # fmt: skip
+
+
+def missing_configured_paths(config: ProjectVideoConfig, root: Path) -> tuple[list[str], list[str]]:
+    """Every configured path that is not there: (required, optional), as ``key: path``.
+
+    Checked all at once, so a fresh project hears about every missing file in
+    one message instead of one per attempt.
+    """
+
+    def missing(keys: tuple[str, ...]) -> list[str]:
+        found = []
+        for key in keys:
+            value = getattr(config, key, None)
+            if not value:
+                continue
+            path = Path(str(value)).expanduser()
+            resolved = path if path.is_absolute() else root / path
+            if not resolved.exists():
+                found.append(f"{key}: {value}")
+        return found
+
+    return missing(REQUIRED_FILES), missing(OPTIONAL_PATHS)
+
+
+def missing_optional_paths(config_path: Path, root: Path | None = None) -> list[str]:
+    """The configured paths that are not there but are not needed to compile, as ``key: path``."""
+    config = load_project_config(config_path)
+    root = (root or _config_project_root(config_path.resolve())).resolve()
+    return missing_configured_paths(config, root)[1]
+
+
 def _validate_local_assets(config: ProjectVideoConfig, config_dir: Path) -> None:
     root = config_dir.parent if config_dir.name == ".social-video" else config_dir
+    required, optional = missing_configured_paths(config, root)
+    if required:
+        also = (
+            "\nAlso configured and missing, not required:\n  - " + "\n  - ".join(optional)
+            if optional
+            else ""
+        )
+        raise ValidationError(
+            (
+                f"{len(required)} configured project files do not exist"
+                if len(required) > 1
+                else "a configured project file does not exist"
+            )
+            + f" in {root}:\n  - "
+            + "\n  - ".join(required)
+            + also
+            + "\nAdd them, or take their keys out of the config."
+        )
     if config.font_file:
         font = _resolve_asset(config.font_file, root)
         if font.suffix.casefold() not in {".ttf", ".otf", ".woff", ".woff2"}:

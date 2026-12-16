@@ -47,6 +47,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- A fresh project's config was checked one missing file at a time. `config
+  validate` and `workflow init` now list every configured file that is not
+  there at once: the font, title font, logo and icon dictionary as the error,
+  a missing brandbook, guide, intro, outro, b-roll or prop folder as a warning.
 - A scene title too long for the scene frame's tab was found only by the
   render. `motion labels` now refuses it before writing it and `compile` warns,
   each with the length that fits, as the render measures it.

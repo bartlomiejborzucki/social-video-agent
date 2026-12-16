@@ -118,6 +118,7 @@ def config_validate(
         compile_brand_contract,
         find_project_config,
         implicit_defaults,
+        missing_optional_paths,
     )
     from social_video.workspace.layout import Workspace
 
@@ -129,6 +130,7 @@ def config_validate(
     workspace = Workspace.at(workspace_dir) if workspace_dir else None
     contract = _guard(lambda: compile_brand_contract(config, workspace, project_root=root))
     unset = _guard(lambda: implicit_defaults(config))
+    absent = _guard(lambda: missing_optional_paths(config, root))
     payload = {
         "status": "valid",
         "config": str(config),
@@ -138,6 +140,7 @@ def config_validate(
         "resolution": f"{contract.output_width}x{contract.output_height}",
         "fps": contract.output_fps,
         "defaults_not_in_config": unset,
+        "missing_optional": absent,
     }
     if as_json:
         console.print_json(json.dumps(payload, ensure_ascii=False))
@@ -151,6 +154,12 @@ def config_validate(
         console.print(
             f"[yellow]default[/yellow] {key}: {escape(repr(value))} -- not in the config; "
             "write it down if that is the choice",
+            soft_wrap=True,
+        )
+    for line in absent:
+        console.print(
+            f"[yellow]missing[/yellow] {escape(line)} -- configured but not there; read once "
+            "it is added",
             soft_wrap=True,
         )
 

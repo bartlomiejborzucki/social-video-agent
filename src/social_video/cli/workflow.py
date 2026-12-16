@@ -115,10 +115,32 @@ def workflow_init(
     notes = _guard(lambda: weak_source_notes(probe(normalized_source)))
     if notes:
         payload["picture_notes"] = notes
+    absent = _missing_optional(Path(state.target_project_root))
+    if absent:
+        payload["missing_optional"] = absent
     _print_workflow(payload, as_json=as_json)
     if not as_json:
         for note in notes:
             console.print(f"[yellow]picture[/yellow] {escape(note)}", soft_wrap=True)
+        if absent:
+            console.print(
+                "[yellow]missing[/yellow] configured but not there (read once added):\n  - "
+                + "\n  - ".join(escape(line) for line in absent),
+                soft_wrap=True,
+            )
+
+
+def _missing_optional(root: Path) -> list[str]:
+    """Configured brandbook, guide, b-roll and prop folders that are not there, all at once."""
+    from social_video.project_config import find_project_config, missing_optional_paths
+
+    config = find_project_config(root)
+    if config is None:
+        return []
+    try:
+        return missing_optional_paths(config, root)
+    except Exception:  # a broken config was already reported by create_workflow
+        return []
 
 
 @workflow_app.command("batch")
