@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from social_video.schemas.base import Artifact
 
+#: The longest a strike stays on screen: its line, the stroke, the replacement.
+STRIKE_MAX_S = 10.0
+
 
 class MotionElementType(str, Enum):
     HOOK = "hook"
@@ -833,14 +836,43 @@ class MotionElement(Artifact):
                 "replacement of at most 40 in its place"
             )
         length = self.end - self.start
-        if not 1.5 - 1e-6 <= length <= 10.0 + 1e-6:
-            raise ValueError(f"a strike stays 1.5-10 s on screen, not {length:.2f} s")
+        if length < 1.5 - 1e-6:
+            raise ValueError(
+                f"a strike stays 1.5-10 s on screen; this one stays {length:.2f} s "
+                f"({self.start:.2f}-{self.end:.2f}s): lengthen it by {1.5 - length:.2f} s"
+            )
+        if length > STRIKE_MAX_S + 1e-6:
+            raise ValueError(self._strike_too_long(length))
         crossed, replaced = self.strike_moments
         if not self.start < crossed < replaced < self.end:
             raise ValueError(
                 f"a strike is crossed out ({crossed:.2f}s) and replaced ({replaced:.2f}s) "
                 f"while it is on screen, {self.start:.2f}-{self.end:.2f}s"
             )
+
+    def _strike_too_long(self, length: float) -> str:
+        """Which part of a strike's time on screen to shorten, and by how much."""
+        crossed, replaced = self.strike_moments
+        parts = {
+            "before the stroke": max(0.0, crossed - self.start),
+            "between the stroke and the replacement": max(0.0, replaced - crossed),
+            "after the replacement": max(0.0, self.end - replaced),
+        }
+        longest = max(parts, key=lambda name: parts[name])
+        advice = {
+            "before the stroke": "start it later, nearer the stroke",
+            "between the stroke and the replacement": (
+                "anchor the replacement (`replace_at_word`) to a word said sooner after the "
+                "stroke, or the stroke (`at_word`) to a later one"
+            ),
+            "after the replacement": "end it sooner after the replacement",
+        }[longest]
+        spent = ", ".join(f"{value:.1f} s {name}" for name, value in parts.items())
+        return (
+            f"a strike stays at most {STRIKE_MAX_S:.0f} s on screen; this one stays "
+            f"{length:.2f} s ({self.start:.2f}-{self.end:.2f}s): {spent}. Take "
+            f"{length - STRIKE_MAX_S:.2f} s off: {advice}"
+        )
 
     @property
     def strike_moments(self) -> tuple[float, float]:

@@ -47,6 +47,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- A strike over 10 s said only "not 11.60 s". It now gives its length, the
+  time before the stroke, until the replacement and after it, how much to take
+  off and which anchor to move.
 - A fresh project's config was checked one missing file at a time. `config
   validate` and `workflow init` now list every configured file that is not
   there at once: the font, title font, logo and icon dictionary as the error,

@@ -311,3 +311,17 @@ def test_motion_qa_warns_when_a_card_hides_a_talking_mouth_too_long(tmp_path) ->
         check = next(c for c in report.checks if c.name == "inset at 2.00s off a talking mouth")
         assert check.passed is passed
     assert next(c for c in report.checks if c.name == "inset at 2.00s clear of captions").passed
+
+
+def test_a_strike_too_long_says_its_length_and_which_part_to_shorten() -> None:
+    # Ania crosses out at 2.2 s; Kasia's answer brings the replacement 9 s later.
+    with pytest.raises(ValidationError) as raised:
+        _strike(start=1.0, end=12.6, strike_at=2.2, replace_at=11.2)
+    message = str(raised.value)
+    assert "this one stays 11.60 s (1.00-12.60s)" in message
+    assert "1.2 s before the stroke, 9.0 s between the stroke and the replacement" in message
+    assert "Take 1.60 s off" in message and "`replace_at_word`" in message
+    with pytest.raises(ValidationError, match="start it later"):
+        _strike(start=1.0, end=11.5, strike_at=8.5, replace_at=9.2)
+    with pytest.raises(ValidationError, match=r"stays 1.00 s .* lengthen it by 0.50 s"):
+        _strike(start=1.0, end=2.0)

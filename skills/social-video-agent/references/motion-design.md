@@ -347,7 +347,10 @@ recording it leads into, less a beat.
 
 - **`strike`**: the line appears, a stroke in the accent crosses it out on its
   word (`strike_mark`: `scissors` or `cross` adds a mark), then `replacement`
-  takes its place. 1.5–10 s; `position` `top` (default) or `center`.
+  takes its place. 1.5–10 s; `position` `top` (default) or `center`. A
+  strike over 10 s -- usually a replacement word said long after the stroke --
+  is refused with its length, the time before the stroke, between stroke and
+  replacement and after it, and which of them to shorten.
 - **`bubble`**: `variant: speech` has a tail at the speaker (`tail:
   speaker`) or out of the frame (`left`, `right`); `message` has a
   notification dot. It pops in with a sound from `motion sfx`. Never a card
