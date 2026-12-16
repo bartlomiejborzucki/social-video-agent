@@ -502,7 +502,16 @@ def motion_labels(
         updated = plan.model_copy(
             update={"elements": sorted([*kept, *made], key=lambda e: e.start)}
         )
-        save_artifact(MotionPlan.model_validate(updated.model_dump()), ws.motion_plan)
+        written = MotionPlan.model_validate(updated.model_dump())
+        from social_video.pipeline import workspace_label_problems
+
+        if problems := workspace_label_problems(ws, edl, written):
+            raise ValueError(
+                "a scene's name is too long for the scene frame's title tab, so the render "
+                "would refuse it; shorten the beat in edit-plan.json and compile again: "
+                + "; ".join(problems)
+            )
+        save_artifact(written, ws.motion_plan)
         return made, skipped
 
     made, skipped = _guard(run)

@@ -311,3 +311,25 @@ def test_the_frame_fill_is_a_brand_setting_and_zero_leaves_the_picture_clear() -
     assert "\\1a&H00&" in frame_event(solid)
     with pytest.raises(ValueError):
         CaptionStyle(scene_frame_fill_pct=140)
+
+
+def test_a_title_too_long_for_the_tab_is_named_before_any_render(tmp_path: Path) -> None:
+    from social_video.motion.layout import label_fit_problems
+
+    project = tmp_path / "project"
+    project.mkdir()
+    config = project / "social-video.yaml"
+    config.write_text("schema_version: 1\nlabel_style: scene_frame\n", encoding="utf-8")
+    contract = compile_brand_contract(config, Workspace.at(tmp_path / "edit"))
+    long = "Przykład reakcji: na hasło przerywam zabawę i czekamy razem aż minie"
+    plan = MotionPlan(rationale="r", elements=[_label("Pytanie Ani", 0.0, 2.0),
+                                              _label(long, 2.0, 5.0)])  # fmt: skip
+
+    problems = label_fit_problems(plan, contract, width=1080, height=1920)
+
+    assert len(problems) == 1
+    assert problems[0].startswith("at 2.00s: label 'Przykład reakcji")
+    assert "shorten it to about" in problems[0] and "px)" in problems[0]
+    chip = contract.model_copy(deep=True)
+    chip.brand.label_style = "chip"
+    assert label_fit_problems(plan, chip, width=1080, height=1920) == []

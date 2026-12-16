@@ -413,6 +413,7 @@ def compile_edl(
         speech_edges,
         stage_captions,
         stage_compile,
+        workspace_label_problems,
         workspace_word_anchors,
     )
     from social_video.profiles import load_profile
@@ -490,6 +491,10 @@ def compile_edl(
             )
             carried = track.fixes
             _print_anchoring(anchor_workspace_reactions(ws, edl), workspace_word_anchors(ws, edl))
+        fitted += [
+            f"label too long, the render will refuse it {problem}"
+            for problem in workspace_label_problems(ws, edl)
+        ]
         lost = [f for f in fixes if f not in carried]
         return _with_bed(edl, bed, ws), edges, replaced, lost, fitted
 

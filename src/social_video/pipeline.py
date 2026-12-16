@@ -1379,6 +1379,22 @@ def anchor_workspace_reactions(workspace: Workspace, edl: EDL) -> list[str]:
     return notes
 
 
+def workspace_label_problems(
+    workspace: Workspace, edl: EDL, plan: MotionPlan | None = None
+) -> list[str]:
+    """Labels of the motion plan too long for the scene frame's tab, as the render measures."""
+    from social_video.motion.layout import label_fit_problems
+
+    if not workspace.brand_contract.is_file():
+        return []
+    if plan is None:
+        if not workspace.motion_plan.is_file():
+            return []
+        plan = load_artifact(MotionPlan, workspace.motion_plan)
+    contract = load_artifact(BrandContract, workspace.brand_contract)
+    return label_fit_problems(plan, contract, width=edl.output_width, height=edl.output_height)
+
+
 def workspace_word_anchors(workspace: Workspace, edl: EDL) -> list[str]:
     """The second each word-anchored graphic of the motion plan starts at, and why there."""
     from social_video.motion.anchors import describe_anchors

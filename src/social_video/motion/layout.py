@@ -161,6 +161,30 @@ def tab_font_px(text: str, g: SceneFrameGeometry, font_file=None) -> float:
     return round(size, 1)
 
 
+def label_fit_problems(plan: MotionPlan, contract, *, width: int, height: int) -> list[str]:
+    """Labels too long for the scene frame's title tab, with the length that fits.
+
+    The same measurement the render makes, run where the plan is written and
+    checked, so a long title is found before a render is started for it.
+    Nothing to check unless the contract draws labels as a scene frame.
+    """
+    from pathlib import Path
+
+    if contract is None or contract.brand.label_style != "scene_frame":
+        return []
+    geometry = scene_frame_geometry(
+        contract.brand.captions, width=width, height=height, safe_margins=contract.safe_margins
+    )
+    font = contract.resolved_font_file or plan.font_path
+    problems = []
+    for label in labels(plan.elements):
+        try:
+            tab_font_px(label.text, geometry, Path(font) if font else None)
+        except ValueError as error:
+            problems.append(f"at {label.start:.2f}s: {error}")
+    return problems
+
+
 def labels(elements: list[MotionElement]) -> list[MotionElement]:
     return sorted((e for e in elements if e.type is MotionElementType.LABEL), key=lambda e: e.start)
 

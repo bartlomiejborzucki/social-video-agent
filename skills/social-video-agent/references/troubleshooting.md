@@ -182,7 +182,10 @@ that reaches the last frame stays on it. A text that cannot fit at a readable
 size is refused with the piece that would not.
 
 **"label ... does not fit the scene frame's title tab".** Shorten the title to
-the length the message names; the limit is the frame's width.
+the length the message names; the limit is the frame's width (about 40
+characters at 1080 px, fewer in wide letters). `motion labels` refuses such a
+title before writing it, `compile` and `motion qa` name it, and the render
+stops on it, so it is found before a render is started.
 
 **The delivered file is too large for the bridge.** `deliver --max-size-mb 30`
 re-encodes only the picture to fit and keeps the audio stream as it was.

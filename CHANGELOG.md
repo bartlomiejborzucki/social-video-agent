@@ -47,6 +47,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- A scene title too long for the scene frame's tab was found only by the
+  render. `motion labels` now refuses it before writing it and `compile` warns,
+  each with the length that fits, as the render measures it.
 - A transcript whose `source_id` was not the recording the edit plays was
   passed over without a word, and that part of the edit came out without
   captions. `compile` now warns, naming the recording and the transcripts it
