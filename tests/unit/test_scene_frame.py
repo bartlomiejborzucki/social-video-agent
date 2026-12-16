@@ -314,12 +314,23 @@ def test_the_frame_fill_is_a_brand_setting_and_zero_leaves_the_picture_clear() -
 
 
 def test_a_title_too_long_for_the_tab_is_named_before_any_render(tmp_path: Path) -> None:
+    import shutil
+
+    from social_video.ffmpeg.fonts import default_caption_font
     from social_video.motion.layout import label_fit_problems
 
+    font = default_caption_font()
+    if font is None or Path(font.path).suffix.casefold() not in {".ttf", ".otf"}:
+        pytest.skip("no single-file caption font to measure the title with")
     project = tmp_path / "project"
     project.mkdir()
+    # The font travels with the project: the test does not depend on Lato.
+    shutil.copy(font.path, project / f"napisy{Path(font.path).suffix}")
     config = project / "social-video.yaml"
-    config.write_text("schema_version: 1\nlabel_style: scene_frame\n", encoding="utf-8")
+    config.write_text(
+        f"schema_version: 1\nlabel_style: scene_frame\nfont_file: napisy{Path(font.path).suffix}\n",
+        encoding="utf-8",
+    )
     contract = compile_brand_contract(config, Workspace.at(tmp_path / "edit"))
     long = "Przykład reakcji: na hasło przerywam zabawę i czekamy razem aż minie"
     plan = MotionPlan(rationale="r", elements=[_label("Pytanie Ani", 0.0, 2.0),

@@ -77,8 +77,11 @@ def test_the_project_sets_how_far_a_recording_may_move(tmp_path) -> None:
     assert wider.evidence()["max_gain_db"] == 10.0 and wider.spread_after == 0.0
     assert ProjectVideoConfig().speech_level_max_gain_db == 6.0
     config = tmp_path / "social-video.yaml"
-    config.write_text("schema_version: 1\nspeech_level_max_gain_db: 10\n", encoding="utf-8")
+    # A font file of its own: the test does not depend on the fonts installed.
+    (tmp_path / "Lato.ttf").write_bytes(b"fixture-font")
+    head = "schema_version: 1\nfont_file: Lato.ttf\n"
+    config.write_text(head + "speech_level_max_gain_db: 10\n", encoding="utf-8")
     assert compile_brand_contract(config, None).speech_level_max_gain_db == 10.0
-    config.write_text("schema_version: 1\nspeech_level_max_gain_db: 20\n", encoding="utf-8")
+    config.write_text(head + "speech_level_max_gain_db: 20\n", encoding="utf-8")
     with pytest.raises(Exception, match="less than or equal to 15"):
         compile_brand_contract(config, None)
