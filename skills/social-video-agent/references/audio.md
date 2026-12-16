@@ -66,17 +66,21 @@ cleanup that actually happened against `audio_cleanup_policy`.
 
 `social-video-agent audio bed FILE -w WORKSPACE` writes the bed into
 `edl.json` after checking that the file has sound and covers the edit
-(`--gain-db`, `--no-duck`, `--loop`, `--start-at`, `--reason`,
-`--license-note`; `--remove` takes it out). A recompile keeps the bed, and
-warns when the rebuilt edit has outgrown it. The same fields by hand:
+(`--under-speech-lufs`, `--under-endcard-lufs`, `--gain-db`, `--no-duck`,
+`--duck-threshold-db`, `--duck-ratio`, `--duck-attack-ms`, `--duck-release-ms`,
+`--loop`, `--start-at`, `--reason`, `--license-note`; `--remove` takes it out).
+A recompile keeps the bed, and warns when the rebuilt edit has outgrown it.
+The same fields by hand:
 
 ```json
 "audio_bed": {
   "path": "/abs/project/assets/audio/bed.m4a",
-  "gain_db": -20.0,
+  "under_speech_lufs": -26.0,
+  "under_endcard_lufs": -22.0,
   "duck": true,
   "duck_ratio": 8.0,
   "duck_threshold_db": -30.0,
+  "duck_attack_ms": 20,
   "duck_release_ms": 400,
   "fade_in": 0.5,
   "fade_out": 1.5,
@@ -84,11 +88,50 @@ warns when the rebuilt edit has outgrown it. The same fields by hand:
 }
 ```
 
-Defaults that matter: `gain_db` is capped at 0 and defaults to -20, because a
-bed level with the voice is not a bed. Ducking sidechains the speech into a
-compressor on the music, so the bed retreats when the speaker talks and returns
-in the gaps — that is what makes music sound mixed rather than laid on top. QA
-warns when a bed is louder than -12 dB or is not ducked.
+### Level in the finished file
+
+Give the level as loudness in the finished file: `under_speech_lufs` while
+someone speaks (ducking included) and, optionally, `under_endcard_lufs` under a
+held end card, where nobody speaks. The voice lands at -14 LUFS, so -26 puts
+the music 12 LU under it. The render measures the cut speech, works out the
+gain the mix is about to get, measures the bed on its own through the ducking
+and sets it so it lands on the target, whatever the recording's own level.
+Under the end card the bed steps to its own level over 0.3 s. An edit without
+a held end card of at least 1 s ignores `under_endcard_lufs` and the render
+manifest says so.
+
+Without `under_speech_lufs` the bed gets `gain_db` (default -20, capped at 0)
+on the music file as it is, before the voice is brought to its target. That
+is how a bed behaved before, and why the same value could land 6 dB or 30 dB
+under the voice: a quiet recording is lifted, and the bed with it.
+
+The project config can set the defaults `audio bed` uses:
+
+```yaml
+music_bed:
+  under_speech_lufs: -26
+  under_endcard_lufs: -22
+  duck_threshold_db: -30
+  duck_ratio: 8
+  duck_attack_ms: 20
+  duck_release_ms: 400
+```
+
+### Ducking
+
+Ducking sidechains the speech into a compressor on the music, so the bed
+retreats when the speaker talks and returns in the gaps — that is what makes
+music sound mixed rather than laid on top. The key is the speech raised by the
+gain the mix is about to get, so the threshold is a level of the finished
+voice: a quiet phone recording ducks the bed as much as a loud one. (Before,
+the key was the speech as recorded, and a quiet recording never crossed the
+threshold.)
+
+Every render measures the bed's level in the file, under the voice and under
+the end card, and records it in the render manifest's `audio_bed_applied`
+(`under_speech_lufs`, `under_endcard_lufs`, next to the targets and the gain
+it chose). Brand QA warns when the bed sits less than 8 LU under the voice,
+is not ducked, or misses a target by more than 2 LU.
 
 Delivery writes the edit twice when it has a bed — with it and without it —
 so that a platform where the sound is added in the app gets a file with no

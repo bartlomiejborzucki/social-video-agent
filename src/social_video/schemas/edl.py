@@ -437,11 +437,35 @@ class AudioBed(Artifact):
     duck_ratio: float = Field(default=8.0, ge=1.0, le=20.0)
     duck_threshold_db: float = Field(default=-30.0, ge=-60.0, le=0.0)
     duck_release_ms: int = Field(default=400, ge=50, le=4000)
+    duck_attack_ms: int = Field(default=20, ge=1, le=1000)
+    #: The bed's loudness in the finished file while someone speaks, ducking
+    #: included, in LUFS. Set, it replaces `gain_db`: the render measures the
+    #: speech and the bed and works out the gain after the voice has been
+    #: brought to its target, so one value means the same on every recording.
+    under_speech_lufs: float | None = Field(default=None, ge=-60.0, le=-16.0)
+    #: The bed's loudness in the finished file under a held end card, where
+    #: nobody speaks. Needs `under_speech_lufs`; an edit with no held end card
+    #: ignores it and says so in the render manifest.
+    under_endcard_lufs: float | None = Field(default=None, ge=-60.0, le=-14.0)
     #: Optional record of the rights to the track; recorded in the render
     #: manifest, never required.
     license_confirmed: bool = False
     license_note: str = Field(default="", max_length=300)
     reason: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def _endcard_needs_speech_target(self) -> AudioBed:
+        if self.under_endcard_lufs is not None and self.under_speech_lufs is None:
+            raise ValueError(
+                "under_endcard_lufs needs under_speech_lufs: the level under the end card "
+                "is set apart from the level under the voice, not instead of it"
+            )
+        return self
+
+    @property
+    def targets_loudness(self) -> bool:
+        """Whether the level is a target in the finished file rather than a raw gain."""
+        return self.under_speech_lufs is not None
 
 
 class SoundEffect(Artifact):

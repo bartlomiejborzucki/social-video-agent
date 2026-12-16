@@ -101,6 +101,9 @@ def test_the_bed_and_the_effect_are_present_in_the_rendered_audio(
             audio_bed=AudioBed(
                 path=str(media["bed"]),
                 gain_db=-20.0,
+                # Under a constant tone the ducking holds the bed right down;
+                # this test is about the bed being in the file at all.
+                duck=False,
                 reason="Podkład pod część techniczną.",
                 license_confirmed=True,
             ),
@@ -116,7 +119,7 @@ def test_the_bed_and_the_effect_are_present_in_the_rendered_audio(
         manifest,
         tmp_path / "mixed.mp4",
     )
-    assert mixed.audio_bed_applied["ducked"] is True
+    assert mixed.audio_bed_applied["ducked"] is False
     assert mixed.sound_effects_applied == 1
 
     # The mix must not change the edit: same length, same stream contract.

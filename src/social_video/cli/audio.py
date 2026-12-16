@@ -21,11 +21,30 @@ def audio_bed(
     ),
     workspace_dir: Path = typer.Option(..., "--workspace", "-w"),
     gain_db: float = typer.Option(
-        -20.0, "--gain-db", help="Level under the voice, -60 to 0. Above -12 QA warns."
+        -20.0,
+        "--gain-db",
+        help="Raw gain on the music file, -60 to 0, used without --under-speech-lufs.",
+    ),
+    under_speech_lufs: float | None = typer.Option(
+        None,
+        "--under-speech-lufs",
+        help="The music's loudness in the finished file while someone speaks, e.g. -26. "
+        "Measured after the voice is levelled, so it means the same on every recording.",
+    ),
+    under_endcard_lufs: float | None = typer.Option(
+        None,
+        "--under-endcard-lufs",
+        help="The music's loudness under a held end card, e.g. -22.",
     ),
     duck: bool = typer.Option(
         True, "--duck/--no-duck", help="Pull the bed down while someone speaks."
     ),
+    duck_threshold_db: float | None = typer.Option(
+        None, "--duck-threshold-db", help="Ducking threshold, on the finished voice."
+    ),
+    duck_ratio: float | None = typer.Option(None, "--duck-ratio"),
+    duck_attack_ms: int | None = typer.Option(None, "--duck-attack-ms"),
+    duck_release_ms: int | None = typer.Option(None, "--duck-release-ms"),
     loop: bool = typer.Option(
         False, "--loop", help="Repeat a track shorter than the edit; only one built to loop."
     ),
@@ -44,7 +63,10 @@ def audio_bed(
     Writes `audio_bed` into edl.json after checking that the file has sound
     and covers the edit. The file stays where it is and is never fetched; the
     rights to it are yours. A recompile keeps the bed. With a bed in the edit,
-    delivery also makes a version without it.
+    a render also writes a copy without it, and delivery delivers both.
+
+    Levels and ducking not given here come from `music_bed` in the project
+    config, when the edit has a compiled brand contract.
     """
     from social_video.errors import ValidationError
     from social_video.ffmpeg.probe import probe
@@ -78,9 +100,22 @@ def audio_bed(
                 f"{edl.total_duration:.2f}s. Use a longer track, or pass --loop for one "
                 "built to loop."
             )
+        defaults = project_music_defaults(ws)
+        speech_target = (
+            under_speech_lufs if under_speech_lufs is not None else defaults.under_speech_lufs
+        )
+        endcard_target = (
+            under_endcard_lufs if under_endcard_lufs is not None else defaults.under_endcard_lufs
+        )
         edl.audio_bed = AudioBed(
             path=str(path),
             gain_db=gain_db,
+            under_speech_lufs=speech_target,
+            under_endcard_lufs=endcard_target,
+            duck_threshold_db=_given(duck_threshold_db, defaults.duck_threshold_db),
+            duck_ratio=_given(duck_ratio, defaults.duck_ratio),
+            duck_attack_ms=_given(duck_attack_ms, defaults.duck_attack_ms),
+            duck_release_ms=_given(duck_release_ms, defaults.duck_release_ms),
             start_at=start_at,
             loop=loop,
             fade_in=fade_in,
@@ -108,14 +143,38 @@ def audio_bed(
     if bed is None:
         console.print(f"[green]removed[/green] the music bed from {ws.edl}", soft_wrap=True)
         return
+    level = (
+        f"{bed.under_speech_lufs:g} LUFS under the voice"
+        + (
+            f", {bed.under_endcard_lufs:g} LUFS under the end card"
+            if bed.under_endcard_lufs is not None
+            else ""
+        )
+        if bed.under_speech_lufs is not None
+        else f"{bed.gain_db:g} dB"
+    )
     console.print(
-        f"[green]bed[/green] {escape(Path(bed.path).name)} at {bed.gain_db:g} dB, "
+        f"[green]bed[/green] {escape(Path(bed.path).name)} at {level}, "
         f"{'ducked' if bed.duck else 'not ducked'}"
         f"{', looped' if bed.loop else ''} -> {ws.edl}",
         soft_wrap=True,
     )
     console.print(
-        "[dim]delivery will make the edit with this bed and, as NAME-FINAL-no-music, "
-        "without it[/dim]",
+        "[dim]a render also writes a copy without this bed (final-no-music.mp4), and "
+        "delivery delivers both[/dim]",
         soft_wrap=True,
     )
+
+
+def _given(value, default):
+    return default if value is None else value
+
+
+def project_music_defaults(ws):
+    """The project config's `music_bed`, from the edit's compiled brand contract."""
+    from social_video.schemas.base import load_artifact
+    from social_video.schemas.config import BrandContract, MusicBedConfig
+
+    if ws.brand_contract.is_file():
+        return load_artifact(BrandContract, ws.brand_contract).music_bed
+    return MusicBedConfig()

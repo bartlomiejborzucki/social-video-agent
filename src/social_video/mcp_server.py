@@ -223,7 +223,12 @@ TOOLS: tuple[Tool, ...] = (
          "Put the user's music file under the edit as a ducked bed, or take it out.",
          (Param("file", description="The music file the user supplied."), _ws(),
           Param("gain_db", kind="number", flag="--gain-db",
-                description="Level under the voice, -60 to 0; default -20."),
+                description="Raw gain on the file, -60 to 0; default -20. Prefer the LUFS "
+                "targets."),
+          Param("under_speech_lufs", kind="number", flag="--under-speech-lufs",
+                description="Music loudness in the finished file under the voice, e.g. -26."),
+          Param("under_endcard_lufs", kind="number", flag="--under-endcard-lufs",
+                description="Music loudness under a held end card, e.g. -22."),
           Param("duck", kind="boolean", negative="--no-duck",
                 description="Pull the bed down under speech (default true)."),
           Param("loop", kind="boolean", flag="--loop",
@@ -447,6 +452,11 @@ OMITTED_OPTIONS: dict[str, dict[str, str]] = {
     "config_init": {"--defaults": "a tool call has no terminal, so nothing is asked"},
     "motion_sfx": {"--licensed": "accepted for compatibility; it does nothing"},
     "motion_film_spec": {"--allow-brand-upload": "uploading brand files is the user's consent"},
+    "audio_bed": {
+        flag: "ducking detail for a person tuning by ear; the project config's music_bed "
+        "sets it for an agent"
+        for flag in ("--duck-threshold-db", "--duck-ratio", "--duck-attack-ms", "--duck-release-ms")
+    },
     "render": {"--remotion-license": "a licence statement belongs to Stage 0, not to a render"},
     "doctor": {
         "--install-ffmpeg": "installing software on the machine is the user's decision",

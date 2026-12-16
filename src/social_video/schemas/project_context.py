@@ -126,6 +126,7 @@ class ProjectConfig(BaseModel):
     icon_dictionary: str | None = None
     prop_library: str | None = None
     music_policy: str | None = None
+    music_bed: dict[str, Any] | None = None
     sfx_policy: str | None = None
     audio_cleanup_policy: str | None = None
     picture_policy: str | None = None

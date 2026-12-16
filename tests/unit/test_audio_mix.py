@@ -105,3 +105,51 @@ def test_an_unnormalised_mix_gets_a_limiter_because_nothing_else_caps_it() -> No
     assert "alimiter=limit=0.891" in graph
     normalised, _ = build_audio_graph(_edl(audio_bed=_bed()), _ranges(), AudioMix(bed_input=2))
     assert "alimiter" not in normalised
+
+
+def test_a_target_level_needs_a_level_under_the_voice_first() -> None:
+    with pytest.raises(PydanticValidationError, match="needs under_speech_lufs"):
+        _bed(under_endcard_lufs=-22.0)
+    assert _bed(under_speech_lufs=-26.0).targets_loudness
+    assert not _bed().targets_loudness
+
+
+def test_planned_levels_raise_the_key_and_step_the_bed_up_under_the_end_card() -> None:
+    from social_video.edl.bed import BedLevels
+
+    bed = _bed(duck_attack_ms=35, duck_release_ms=600)
+    levels = BedLevels(gain_db=-7.5, key_gain_db=18.0, endcard_gain_db=4.0, endcard_start=10.0)
+    graph, _ = build_audio_graph(_edl(audio_bed=bed), _ranges(), AudioMix(bed_input=2),
+                                 levels=levels, hold=2.0)  # fmt: skip
+    assert "volume=-7.50dB" in graph
+    assert "[spkey]volume=18.00dB[spkeyg]" in graph
+    assert "[bedp][spkeyg]sidechaincompress=" in graph
+    assert "attack=35:release=600" in graph
+    assert "volume='if(lt(t,10.000),1," in graph
+    # The held end card is part of the measured audio.
+    assert "apad=whole_dur=12.000000000" in graph
+
+
+def test_the_normalisers_single_gain_is_read_back_for_measuring_the_bed() -> None:
+    from social_video.edl.bed import normaliser_gain
+
+    assert normaliser_gain(None) == 0.0
+    assert normaliser_gain("volume=9.50dB,alimiter=limit=0.8913") == 9.5
+    linear = "loudnorm=I=-14.0:TP=-1.0:LRA=11.0:measured_I=-30.00:measured_TP=-12:linear=true"
+    assert normaliser_gain(linear) == 16.0
+    assert normaliser_gain("loudnorm=I=-14.0:TP=-1.0:LRA=11.0") is None
+
+
+def test_brand_qa_reads_the_measured_bed_against_its_targets() -> None:
+    from social_video.edl.bed import level_problems
+
+    on_target = {"voice_lufs": -14.0, "under_speech_target_lufs": -26.0,
+                 "under_speech_lufs": -26.4, "under_endcard_target_lufs": -22.0,
+                 "under_endcard_lufs": -21.2}  # fmt: skip
+    assert level_problems(on_target) == []
+    loud = {**on_target, "under_speech_lufs": -19.0}
+    problems = level_problems(loud)
+    assert any("5.0 LU below" in p for p in problems)
+    assert any("-19.0 LUFS against a target of -26.0" in p for p in problems)
+    unmeasured = {k: v for k, v in on_target.items() if k != "under_endcard_lufs"}
+    assert any("could not be measured" in p for p in level_problems(unmeasured))

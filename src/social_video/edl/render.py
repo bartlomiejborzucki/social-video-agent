@@ -18,11 +18,19 @@ from __future__ import annotations
 
 import logging
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from uuid import uuid4
 
+from social_video.edl.bed import (
+    MAX_BED_GAIN_DB,
+    MIN_WINDOW_S,
+    BedLevels,
+    add_bed_branch,
+    normaliser_gain,
+)
+from social_video.edl.bed import evidence as bed_evidence
 from social_video.edl.levels import MIN_SPEECH_S, NO_LEVELS, SpeechLevels, plan_levels
 from social_video.edl.loudness import is_limited_gain, loudnorm_filter, measure_loudness
 from social_video.edl.picture import (
@@ -314,11 +322,14 @@ class AudioMix:
         return self.bed_input is not None or bool(self.sfx_inputs)
 
 
-def build_speech_graph(edl: EDL, ranges: list[RenderRange]) -> tuple[str, str]:
+def build_speech_graph(
+    edl: EDL, ranges: list[RenderRange], *, hold: float = 0.0
+) -> tuple[str, str]:
     """The cut speech alone: no bed, no effects, no cleanup, no normalisation.
 
     This is what voice cleanup measures. Measuring the finished mix instead
-    would describe the music as if it were room noise.
+    would describe the music as if it were room noise. ``hold`` pads the end
+    with the silence of a held end card, for a measurement that must cover it.
     """
     parts: list[str] = []
     labels: list[str] = []
@@ -326,7 +337,7 @@ def build_speech_graph(edl: EDL, ranges: list[RenderRange]) -> tuple[str, str]:
         parts.append(_audio_chain(index, rng, media, runs_into_next=_runs_into_next(edl, index)))
         labels.append(f"[a{index}]")
     parts.append(f"{''.join(labels)}concat=n={len(edl.ranges)}:v=0:a=1[ca]")
-    total = sum(media.target_duration for media in ranges)
+    total = sum(media.target_duration for media in ranges) + hold
     parts.append(f"[ca]{_final_audio_chain(total)}[cam]")
     return ";".join(parts), "[cam]"
 
@@ -337,6 +348,8 @@ def build_audio_graph(
     mix: AudioMix | None = None,
     *,
     cleanup: str | None = None,
+    levels: BedLevels | None = None,
+    hold: float = 0.0,
 ) -> tuple[str, str]:
     """Build only the audio half of the graph, for the measurement pass.
 
@@ -345,15 +358,15 @@ def build_audio_graph(
     bed, which changes the integrated loudness it is measuring, and the voice
     cleanup, which changes it too.
     """
-    speech, label = build_speech_graph(edl, ranges)
+    speech, label = build_speech_graph(edl, ranges, hold=hold)
     parts = [speech]
-    total = sum(media.target_duration for media in ranges)
+    total = sum(media.target_duration for media in ranges) + hold
     if cleanup:
         # Cleanup sits on the speech, before the bed: denoising a mix would
         # treat the music as noise, and compressing it would pump with it.
         parts.append(f"{label}{cleanup}[acleaned]")
         label = "[acleaned]"
-    label = _mix_music_and_effects(parts, label, edl, mix, total)
+    label = _mix_music_and_effects(parts, label, edl, mix, total, levels)
     return ";".join(parts), label
 
 
@@ -363,43 +376,21 @@ def _mix_music_and_effects(
     edl: EDL,
     mix: AudioMix | None,
     duration: float,
+    levels: BedLevels | None = None,
 ) -> str:
     """Mix the bed under the speech, duck it, and place explicit effects.
 
     The bed is ducked by sidechaining the speech into a compressor rather than
     by a static volume automation curve, so it gets out of the way of whatever
     the speaker actually does instead of of where we guessed they would pause.
+    ``levels`` are the bed's gains for this render (`_plan_bed`); without them
+    the bed gets its configured `gain_db` and the key is the voice as recorded.
     """
     if mix is None or not mix.active:
         return label
     bed = edl.audio_bed
     if bed is not None and mix.bed_input is not None:
-        chain = [
-            "aresample=48000:async=1:first_pts=0",
-            "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
-            f"apad=whole_dur={duration:.9f}",
-            f"atrim=duration={duration:.9f}",
-            "asetpts=N/SR/TB",
-            f"volume={bed.gain_db:.2f}dB",
-        ]
-        if bed.fade_in > 0:
-            chain.append(f"afade=t=in:st=0:d={min(bed.fade_in, duration):.3f}")
-        if bed.fade_out > 0:
-            start = max(0.0, duration - bed.fade_out)
-            chain.append(f"afade=t=out:st={start:.3f}:d={min(bed.fade_out, duration):.3f}")
-        parts.append(f"[{mix.bed_input}:a:0]{','.join(chain)}[bedp]")
-        bed_label = "[bedp]"
-        speech_label = label
-        if bed.duck:
-            parts.append(f"{label}asplit=2[spmain][spkey]")
-            speech_label = "[spmain]"
-            threshold = 10.0 ** (bed.duck_threshold_db / 20.0)
-            parts.append(
-                f"[bedp][spkey]sidechaincompress="
-                f"threshold={threshold:.6f}:ratio={bed.duck_ratio:.2f}:"
-                f"attack=20:release={bed.duck_release_ms}:level_sc=1[bedd]"
-            )
-            bed_label = "[bedd]"
+        speech_label, bed_label = add_bed_branch(parts, label, bed, mix.bed_input, duration, levels)
         parts.append(
             f"{speech_label}{bed_label}"
             "amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amixed]"
@@ -559,6 +550,7 @@ def build_filtergraph(
     hold_frames: int = 0,
     shakes: list[ShakeWindow] | None = None,
     picture: PictureCorrection | None = None,
+    levels: BedLevels | None = None,
 ) -> tuple[str, str, str]:
     """Build the whole filter graph. Returns (graph, video_label, audio_label).
 
@@ -670,7 +662,7 @@ def build_filtergraph(
     if cleanup:
         parts.append(f"{speech_label}{cleanup}[acleaned]")
         speech_label = "[acleaned]"
-    alabel = _mix_music_and_effects(parts, speech_label, edl, mix, total_duration)
+    alabel = _mix_music_and_effects(parts, speech_label, edl, mix, total_duration, levels)
 
     for number, overlay in enumerate(edl.overlays):
         last_input = max(max(r.video_input, r.audio_input or 0, r.fill_input or 0) for r in ranges)
@@ -825,7 +817,12 @@ def render_edl(
     # whole. Applied to this render's copy of the edit; the EDL stays as written.
     levels = _plan_levels(edl, render_ranges, inputs, policy=audio_cleanup_policy)
     edl = levels.applied_to(edl)
-    loudnorm = _plan_loudness(edl, render_ranges, inputs, mix, cleanup, quality)
+    hold = hold_frames / rate
+    bed_levels = _plan_bed(edl, render_ranges, inputs, mix, cleanup, hold)
+    loudnorm = _plan_loudness(edl, render_ranges, inputs, mix, cleanup, quality, bed_levels, hold)
+    bed_measured = _measure_bed(
+        edl, render_ranges, inputs, mix, cleanup, bed_levels, hold, loudnorm
+    )
     # Measured on the whole edit an excerpt comes from, like the voice: a 6 s
     # preview must look like the render it previews.
     picture = _plan_picture(voice_reference or edl, manifest, policy=picture_policy)
@@ -843,6 +840,7 @@ def render_edl(
         hold_frames=hold_frames,
         shakes=shakes,
         picture=picture,
+        levels=bed_levels,
     )
 
     output = output.resolve()
@@ -890,7 +888,7 @@ def render_edl(
         preset=quality.preset,
         loudness_target_lufs=LOUDNORM_I if loudnorm else None,
         sources_used=edl.source_ids(),
-        audio_bed_applied=_audio_bed_evidence(edl, mix),
+        audio_bed_applied=_audio_bed_evidence(edl, mix, bed_levels, bed_measured),
         sound_effects_applied=len(mix.sfx_inputs),
         audio_cleanup_policy=audio_cleanup_policy,
         audio_cleanup_applied=_audio_evidence(cleanup, levels),
@@ -983,6 +981,8 @@ def _plan_loudness(
     mix: AudioMix,
     cleanup: VoiceCleanup,
     quality: Quality,
+    bed_levels: BedLevels | None = None,
+    hold: float = 0.0,
 ) -> str | None:
     """The loudnorm filter for this cut, or ``None`` when it must not run.
 
@@ -994,7 +994,9 @@ def _plan_loudness(
     """
     if not edl.normalize_audio:
         return None
-    audio_graph, audio_label = build_audio_graph(edl, render_ranges, mix, cleanup=cleanup.chain)
+    audio_graph, audio_label = build_audio_graph(
+        edl, render_ranges, mix, cleanup=cleanup.chain, levels=bed_levels, hold=hold
+    )
     if quality.two_pass_loudness:
         measured = measure_loudness(inputs, audio_graph, audio_label)
     else:
@@ -1068,15 +1070,182 @@ def _encode_args(
     ]
 
 
-def _audio_bed_evidence(edl: EDL, mix: AudioMix) -> dict:
+def _audio_bed_evidence(
+    edl: EDL,
+    mix: AudioMix,
+    levels: BedLevels | None = None,
+    measured: dict[str, float | None] | None = None,
+) -> dict:
     if edl.audio_bed is None or mix.bed_input is None:
         return {}
+    return bed_evidence(edl.audio_bed, levels, measured or {})
+
+
+def _speech_and_key(
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    cleanup: VoiceCleanup,
+    hold: float,
+) -> tuple[list[str], str]:
+    """The cut, cleaned speech over the whole output, as graph parts and a label."""
+    graph, label = build_speech_graph(edl, render_ranges, hold=hold)
+    parts = [graph]
+    if cleanup.chain:
+        parts.append(f"{label}{cleanup.chain}[acleaned]")
+        label = "[acleaned]"
+    return parts, label
+
+
+def _bed_stem_level(
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    inputs: list[str],
+    mix: AudioMix,
+    cleanup: VoiceCleanup,
+    levels: BedLevels,
+    hold: float,
+    window: tuple[float, float],
+    final_gain_db: float = 0.0,
+) -> float | None:
+    """The bed's own loudness over one window of the output, ducked as rendered."""
+    assert edl.audio_bed is not None and mix.bed_input is not None
+    start, end = window
+    if end - start < MIN_WINDOW_S:
+        return None
+    total = sum(media.target_duration for media in render_ranges) + hold
+    parts, speech = _speech_and_key(edl, render_ranges, cleanup, hold)
+    speech, bed = add_bed_branch(parts, speech, edl.audio_bed, mix.bed_input, total, levels)
+    parts.append(f"{speech}anullsink")
+    parts.append(
+        f"{bed}volume={final_gain_db:.2f}dB,"
+        f"atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS[bedwin]"
+    )
+    measured = measure_loudness(inputs, ";".join(parts), "[bedwin]")
+    if measured is None or measured.is_silent:
+        return None
+    return measured.input_i
+
+
+def _plan_bed(
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    inputs: list[str],
+    mix: AudioMix,
+    cleanup: VoiceCleanup,
+    hold: float,
+) -> BedLevels | None:
+    """Decide the bed's gains for this render from measurements.
+
+    The speech is measured first: the gain the normaliser will give the mix
+    is about the gain it gives the voice, and the ducking key is raised by
+    it, so the threshold compares the finished voice rather than the
+    recording. A bed with a target level is then measured on its own at a
+    known gain and set to land on the target, under the voice and, apart
+    from it, under a held end card.
+    """
+    bed = edl.audio_bed
+    if bed is None or mix.bed_input is None:
+        return None
+    parts, label = _speech_and_key(edl, render_ranges, cleanup, hold)
+    speech = measure_loudness(inputs, ";".join(parts), label)
+    heard = speech is not None and not speech.is_silent
+    speech_lufs = speech.input_i if heard and speech is not None else None
+    expected = LOUDNORM_I - speech_lufs if speech_lufs is not None and edl.normalize_audio else 0.0
+    total = sum(media.target_duration for media in render_ranges) + hold
+    speech_end = total - hold
+    levels = BedLevels(
+        gain_db=bed.gain_db,
+        key_gain_db=expected if bed.duck else 0.0,
+        speech_lufs=speech_lufs,
+        expected_gain_db=expected,
+        speech_end=speech_end,
+    )
+    if not bed.targets_loudness:
+        return levels
+    assert bed.under_speech_lufs is not None
+    notes: list[str] = []
+    if speech_lufs is None:
+        notes.append("the speech could not be measured; the bed got its gain_db instead")
+        return replace(levels, notes=tuple(notes))
+    probe_levels = replace(levels, gain_db=0.0)
+    under = _bed_stem_level(
+        edl, render_ranges, inputs, mix, cleanup, probe_levels, hold, (0.0, speech_end)
+    )
+    if under is None:
+        notes.append("the bed could not be measured under the voice; it got its gain_db instead")
+        return replace(levels, notes=tuple(notes))
+    gain = _clamp_bed_gain(bed.under_speech_lufs - expected - under)
+    levels = replace(levels, gain_db=gain)
+    if bed.under_endcard_lufs is not None:
+        if hold < MIN_WINDOW_S:
+            notes.append(
+                "under_endcard_lufs is not applied: the edit holds no end card of at least "
+                f"{MIN_WINDOW_S:g}s"
+            )
+        else:
+            end = _bed_stem_level(
+                edl, render_ranges, inputs, mix, cleanup, levels, hold, (speech_end, total)
+            )
+            if end is None:
+                notes.append("the bed could not be measured under the end card")
+            else:
+                levels = replace(
+                    levels,
+                    endcard_start=speech_end,
+                    endcard_gain_db=bed.under_endcard_lufs - expected - end,
+                )
+    if edl.normalize_audio:
+        # The bed adds a little to the mix, so the normaliser will lift it a
+        # little less than the voice alone needs: give the bed that back.
+        graph, mixed_label = build_audio_graph(
+            edl, render_ranges, mix, cleanup=cleanup.chain, levels=levels, hold=hold
+        )
+        mixed = measure_loudness(inputs, graph, mixed_label)
+        if mixed is not None and not mixed.is_silent:
+            levels = replace(levels, gain_db=_clamp_bed_gain(gain + mixed.input_i - speech_lufs))
+    log.info(
+        "music bed at %+.1f dB to sit at %.1f LUFS under the voice", levels.gain_db,
+        bed.under_speech_lufs,
+    )  # fmt: skip
+    return replace(levels, notes=tuple(notes))
+
+
+def _clamp_bed_gain(gain: float) -> float:
+    return round(max(-MAX_BED_GAIN_DB * 2, min(MAX_BED_GAIN_DB, gain)), 2)
+
+
+def _measure_bed(
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    inputs: list[str],
+    mix: AudioMix,
+    cleanup: VoiceCleanup,
+    levels: BedLevels | None,
+    hold: float,
+    normaliser: str | None,
+) -> dict[str, float | None]:
+    """The bed's level in the finished file, under the voice and under the end card.
+
+    Measured on the bed alone, through the ducking and the gain the
+    normaliser gives the mix, so QA can report the level a viewer hears
+    rather than the number someone typed.
+    """
+    if edl.audio_bed is None or mix.bed_input is None or levels is None:
+        return {}
+    final_gain = normaliser_gain(normaliser) if edl.normalize_audio else 0.0
+    if final_gain is None:
+        return {}
+    speech_end = levels.speech_end if levels.speech_end is not None else 0.0
+    total = speech_end + hold
     return {
-        "path": edl.audio_bed.path,
-        "gain_db": edl.audio_bed.gain_db,
-        "ducked": edl.audio_bed.duck,
-        "looped": edl.audio_bed.loop,
-        "license_confirmed": edl.audio_bed.license_confirmed,
+        "under_speech_lufs": _bed_stem_level(
+            edl, render_ranges, inputs, mix, cleanup, levels, hold, (0.0, speech_end), final_gain
+        ),
+        "under_endcard_lufs": _bed_stem_level(
+            edl, render_ranges, inputs, mix, cleanup, levels, hold, (speech_end, total), final_gain
+        )
+        if hold >= MIN_WINDOW_S
+        else None,
     }
 
 

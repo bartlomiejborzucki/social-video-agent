@@ -334,6 +334,7 @@ def compile_brand_contract(
         brand_asset_upload=config.brand_asset_upload,
         opening=config.opening,
         music_policy=config.music_policy,
+        music_bed=config.music_bed,
         sfx_policy=config.sfx_policy,
         audio_cleanup_policy=config.audio_cleanup_policy,
         picture_policy=config.picture_policy,

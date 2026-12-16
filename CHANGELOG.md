@@ -4,6 +4,25 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ## [Unreleased]
 
+### Added
+
+- `audio bed --under-speech-lufs -26 --under-endcard-lufs -22`: the music's
+  level as loudness in the finished file, under the voice and under a held end
+  card. The render measures the speech and the bed and sets the bed's gain
+  after the voice has been brought to its target, so one value means the same
+  on a loud and a quiet recording. The ducking's threshold, ratio, attack and
+  release are flags too, and `music_bed` in the project config sets the
+  defaults.
+- Every render measures the bed in the file, under the voice and under the end
+  card, and records it in the render manifest; brand QA reports it against the
+  voice and the targets.
+
+### Fixed
+
+- Ducking compared the voice as recorded with its threshold, so a quiet
+  recording never crossed it and the bed stayed up under the speech. The key
+  is now the voice at its finished level.
+
 ## [2.13.1] - 2026-11-11
 
 Found by putting 2.13 to work on a finished edit.

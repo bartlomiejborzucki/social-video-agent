@@ -92,3 +92,28 @@ def test_a_recompile_keeps_the_bed_the_edit_had(tmp_path: Path) -> None:
     own = EDL(ranges=rebuilt.ranges, audio_bed=AudioBed(path="/inny.m4a", reason="Nowy."))
     assert _with_bed(own, bed, ws).audio_bed.path == "/inny.m4a", "a bed of its own wins"
     assert _with_bed(EDL(ranges=rebuilt.ranges), None, ws).audio_bed is None
+
+
+def test_levels_in_lufs_and_ducking_come_from_flags_or_the_project(tmp_path: Path) -> None:
+    from social_video.schemas.config import MusicBedConfig
+
+    ws = _workspace(tmp_path)
+    track = _music(tmp_path / "muzyka" / "podklad.m4a", 8.0)
+
+    done = _run(str(track), "-w", str(ws.root), "--under-speech-lufs", "-26",
+                "--under-endcard-lufs", "-22", "--duck-attack-ms", "40")  # fmt: skip
+    assert done.exit_code == 0, done.output
+    assert "-26 LUFS under the voice" in _said(done)
+    bed = load_artifact(EDL, ws.edl).audio_bed
+    assert bed is not None
+    assert (bed.under_speech_lufs, bed.under_endcard_lufs, bed.duck_attack_ms) == (-26, -22, 40)
+
+    project = MusicBedConfig(under_speech_lufs=-28.0, duck_ratio=4.0, duck_release_ms=800)
+    from unittest.mock import patch
+
+    with patch("social_video.cli.audio.project_music_defaults", return_value=project):
+        again = _run(str(track), "-w", str(ws.root))
+    assert again.exit_code == 0, again.output
+    bed = load_artifact(EDL, ws.edl).audio_bed
+    assert bed is not None
+    assert (bed.under_speech_lufs, bed.duck_ratio, bed.duck_release_ms) == (-28.0, 4.0, 800)

@@ -208,15 +208,7 @@ def check_brand(
         _check_caption_layout(add, style, render.caption_layout)
     bed = render.audio_bed_applied
     if bed:
-        # A bed this close to the voice competes with it rather than sitting under it.
-        quiet_enough = float(bed.get("gain_db", 0.0)) <= -12.0
-        add(
-            "music sits under the voice",
-            quiet_enough and bool(bed.get("ducked")),
-            f"gain={bed.get('gain_db')} dB, ducked={bed.get('ducked')}; "
-            "expected at most -12 dB and sidechain ducking",
-            warning=True,
-        )
+        _check_bed(add, bed)
     _check_audio_cleanup(add, contract, render)
     _check_picture(add, contract, render)
     background_required = style.background_style.value != "none"
@@ -448,6 +440,44 @@ def _check_picture(add: _Add, contract: BrandContract, render: RenderManifest) -
         ),
         warning=bool(changed),
     )
+
+
+def _check_bed(add: _Add, bed: dict) -> None:
+    """The music's level as measured in the render, against the voice and its targets."""
+    from social_video.edl.bed import MIN_UNDER_VOICE_LU, level_problems
+
+    under = bed.get("under_speech_lufs")
+    if under is None:
+        # A render from before the bed was measured: only its raw gain is known.
+        quiet_enough = float(bed.get("gain_db", 0.0)) <= -12.0
+        add(
+            "music sits under the voice",
+            quiet_enough and bool(bed.get("ducked")),
+            f"gain={bed.get('gain_db')} dB, ducked={bed.get('ducked')}; "
+            "expected at most -12 dB and sidechain ducking",
+            warning=True,
+        )
+        return
+    voice = float(bed.get("voice_lufs", -14.0))
+    endcard = bed.get("under_endcard_lufs")
+    measured = f"under the voice {under} LUFS (voice {voice:g} LUFS)" + (
+        f", under the end card {endcard} LUFS" if endcard is not None else ""
+    )
+    problems = level_problems(bed)
+    add(
+        "music sits under the voice",
+        float(under) <= voice - MIN_UNDER_VOICE_LU and bool(bed.get("ducked")),
+        f"{measured}; ducked={bed.get('ducked')}; expected at least "
+        f"{MIN_UNDER_VOICE_LU:g} LU under the voice and sidechain ducking",
+        warning=True,
+    )
+    if "under_speech_target_lufs" in bed:
+        add(
+            "music level on target",
+            not problems,
+            "; ".join(problems) if problems else f"{measured}, within 2 LU of the targets",
+            warning=True,
+        )
 
 
 def _check_audio_cleanup(add: _Add, contract: BrandContract, render: RenderManifest) -> None:

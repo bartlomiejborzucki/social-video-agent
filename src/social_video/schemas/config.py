@@ -140,6 +140,29 @@ class StoryCaptionConfig(BaseModel):
     position: Literal["center", "top", "lower_safe_zone"] = "center"
 
 
+class MusicBedConfig(BaseModel):
+    """The project's levels and ducking for a music bed, the defaults of `audio bed`.
+
+    Levels are loudness in the finished file (LUFS), where the voice sits at
+    the render's target; empty keeps the raw `--gain-db` of `audio bed`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    under_speech_lufs: float | None = Field(default=None, ge=-60.0, le=-16.0)
+    under_endcard_lufs: float | None = Field(default=None, ge=-60.0, le=-14.0)
+    duck_threshold_db: float = Field(default=-30.0, ge=-60.0, le=0.0)
+    duck_ratio: float = Field(default=8.0, ge=1.0, le=20.0)
+    duck_attack_ms: int = Field(default=20, ge=1, le=1000)
+    duck_release_ms: int = Field(default=400, ge=50, le=4000)
+
+    @model_validator(mode="after")
+    def _endcard_needs_speech(self) -> MusicBedConfig:
+        if self.under_endcard_lufs is not None and self.under_speech_lufs is None:
+            raise ValueError("music_bed.under_endcard_lufs needs music_bed.under_speech_lufs")
+        return self
+
+
 class OpeningPolicy(BaseModel):
     """How a short may open: with content, never with a card.
 
@@ -219,6 +242,8 @@ class ProjectVideoConfig(BaseModel):
     #: `assets/props` (see `motion.props`).
     prop_library: str | None = None
     music_policy: Literal["none", "optional", "required"] = "none"
+    #: Levels and ducking for a music bed; see `MusicBedConfig`.
+    music_bed: MusicBedConfig = Field(default_factory=lambda: MusicBedConfig())
     sfx_policy: Literal["none", "optional", "required"] = "none"
     #: Voice cleanup. `measured` is the default: the render measures this
     #: recording and applies only the repairs the measurement justifies, each
@@ -437,6 +462,8 @@ class BrandContract(Artifact):
     #: Compiled from the project config. A preference recorded for the editor;
     #: the renderer and QA do not enforce it.
     music_policy: Literal["none", "optional", "required"] = "none"
+    #: Compiled from the project config: what `audio bed` defaults to.
+    music_bed: MusicBedConfig = Field(default_factory=lambda: MusicBedConfig())
     sfx_policy: Literal["none", "optional", "required"] = "none"
     #: Compiled from the project config. `measured` cleans only what this
     #: recording measures as broken; `none` renders the audio as recorded.
