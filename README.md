@@ -575,7 +575,7 @@ that reports information supports `--json`.
 |---|---|
 | Setup | `doctor`, `version`, `profiles`, `config init/validate/migrate`, `remotion-license`, `context inspect/refresh` |
 | Workflow | `workflow init/batch/status/resume/complete/renderer/brief` |
-| Source | `inspect`, `fetch URL --rights "..."`, `sources add/list`, `transcribe [--diarize]`, `pack` |
+| Source | `inspect`, `fetch URL --rights "..."`, `sources add/list/takes`, `transcribe [--diarize]`, `pack` |
 | Editing | `plan`, `brief story/import/show`, `cuts find/accept`, `compile`, `shorts list/create`, `apply-editorial-qa` |
 | Motion | `motion suggest/accept/labels/sfx/variants/sheet/qa`, `motion film spec/import/remove/status`, `motion custom init/check`, `broll suggest/accept`, `audio bed`, `style analyze/check-analysis` |
 | Render and check | `render`, `edit`, `qa`, `hook check`, `opening-qa`, `reel-check`, `platforms` |

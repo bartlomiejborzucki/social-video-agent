@@ -6,6 +6,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Added
 
+- `sources takes FILE`: a raw session split into takes at long pauses, with
+  each take's times and first words, its stumbles (a word cut off and said
+  whole, doubled words, restarts, fillers), the takes that say the same lines
+  again, and a contact sheet with one frame per take. Nothing is planned.
 - `beat_changes` on a plan item: the scene takes another name from a word
   (`at_word`, counted inside the item) or a moment (`at_source`) on, so
   `motion labels` and the label pinning change the frame's title there

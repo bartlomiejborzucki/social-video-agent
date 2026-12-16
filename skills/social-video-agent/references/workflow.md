@@ -186,6 +186,18 @@ When the contract asks for an active-word highlight, the caption track must
 carry word timings: the renderer records the features it actually drew and brand
 QA fails if a contracted one was dropped.
 
+### A raw session of several takes
+
+Before writing a plan for a long raw recording, `sources takes FILE [-w
+WORKSPACE]` transcribes it quickly (`--model base`; a workspace transcript
+already there is used as it is), splits it at pauses of `--min-pause` (1.2 s)
+or more, and lists each take with its times, its first words, its stumbles
+(`cut_off` "wsp wspólna", doubled words, restarts, fillers) and the takes that
+say the same lines again ("says take 1 again": usually the later one is the
+keeper). `takes/<id>-takes.png` shows one frame per take with its time; a
+take with a stumble has a red border, one said again later an amber one.
+Nothing is planned or cut; write the plan from the takes you keep.
+
 ### One reel from several recordings
 
 A scripted reel is often several files: takes of the speaker, a cutaway, a
