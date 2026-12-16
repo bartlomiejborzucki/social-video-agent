@@ -4,6 +4,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ## [Unreleased]
 
+### Security
+
+- `semver` is forced to 7.8.6 or later through an npm override: Remotion's
+  studio and bundler pin 7.5.3, which is open to a ReDoS in range parsing
+  (GHSA-rfgr-cjwv-66j6). `npm audit` reports no vulnerabilities, and
+  Remotion stays on 4.0.550.
+
 ## [2.14.0] - 2026-12-16
 
 ### Added
