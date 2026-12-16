@@ -42,6 +42,7 @@ PYTHON_ONLY = {
     "replace_occurrence",
     "series",
     "until_source",
+    "word_source",
 }
 
 
@@ -192,7 +193,12 @@ def test_every_element_field_the_compositor_declares_is_sent() -> None:
 )
 def test_timeline_items_carry_exactly_the_declared_fields(ts_type, model) -> None:
     # A word anchor is resolved to `start` and `end` before the compositor runs.
-    assert set(_statements(ts_type)) == _sent(model) - {"at_word", "occurrence", "at_source"}
+    assert set(_statements(ts_type)) == _sent(model) - {
+        "at_word",
+        "occurrence",
+        "at_source",
+        "word_source",
+    }
 
 
 def test_a_shake_carries_exactly_the_declared_fields() -> None:

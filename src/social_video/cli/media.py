@@ -413,6 +413,7 @@ def compile_edl(
         speech_edges,
         stage_captions,
         stage_compile,
+        workspace_word_anchors,
     )
     from social_video.profiles import load_profile
     from social_video.schemas.base import load_artifact
@@ -468,8 +469,10 @@ def compile_edl(
             from social_video.pipeline import stage_story
 
             edl, _track = stage_story(plan, ws, prof, captions=wanted)
-            for note in anchor_workspace_reactions(ws, edl) if wanted else []:
-                err_console.print(f"[green]anchored[/green] {escape(note)}")
+            if wanted:
+                _print_anchoring(
+                    anchor_workspace_reactions(ws, edl), workspace_word_anchors(ws, edl)
+                )
             return _with_bed(edl, bed, ws), None, replaced, [], []
         transcript, others = compile_transcripts(plan, ws, source, options=options, backend=backend)
         edges = speech_edges(ws, [transcript, *others.values()]) if acoustic_edges else None
@@ -486,8 +489,7 @@ def compile_edl(
                 heard or [transcript], edl, ws, load_workspace_brand(ws), notes=fitted
             )
             carried = track.fixes
-            for note in anchor_workspace_reactions(ws, edl):
-                err_console.print(f"[green]anchored[/green] {escape(note)}")
+            _print_anchoring(anchor_workspace_reactions(ws, edl), workspace_word_anchors(ws, edl))
         lost = [f for f in fixes if f not in carried]
         return _with_bed(edl, bed, ws), edges, replaced, lost, fitted
 
@@ -548,6 +550,21 @@ def compile_edl(
         f"\n{len(edl.ranges)} range(s), {edl.total_duration:.2f}s -> [green]{ws.edl}[/green]",
         soft_wrap=True,
     )
+
+
+def _print_anchoring(notes: list[str], placed: list[str]) -> None:
+    """What moved onto its word, what to check, and where every word graphic now starts."""
+    from social_video.motion.anchors import CHECK
+
+    for note in notes:
+        if note.startswith(CHECK):
+            err_console.print(
+                f"[yellow]check[/yellow] {escape(note[len(CHECK) :])}", soft_wrap=True
+            )
+        else:
+            err_console.print(f"[green]anchored[/green] {escape(note)}", soft_wrap=True)
+    for line in placed:
+        err_console.print(f"[cyan]word[/cyan] {escape(line)}", soft_wrap=True)
 
 
 @app.command()

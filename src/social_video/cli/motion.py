@@ -555,10 +555,12 @@ def motion_qa(
         track = None
         if edl.captions and Path(edl.captions).with_suffix(".json").is_file():
             track = load_artifact(CaptionTrack, Path(edl.captions).with_suffix(".json"))
+        placed: list[str] = []
         if plan is not None:
-            from social_video.motion.anchors import anchor_to_words
+            from social_video.motion.anchors import anchor_to_words, describe_anchors
 
             plan, _notes = anchor_to_words(plan, track, duration=edl.total_duration, edl=edl)
+            placed = describe_anchors(plan, track, edl)
         # The Remotion base render has no graphics over the faces.
         base = ws.cache / "remotion" / "base-preview.mp4"
         frames = video or (base if base.is_file() else ws.previews / "preview.mp4")
@@ -576,12 +578,14 @@ def motion_qa(
             film_segments=load_registry(ws).segments, faces=provider, faces_note=note,
         )  # fmt: skip
         save_artifact(report, ws.motion_qa)
-        return report
+        return report, placed
 
-    report = _guard(run)
+    report, placed = _guard(run)
     if as_json:
         console.print_json(report.to_json())
         return
+    for line in placed:
+        console.print(f"  [cyan]word[/cyan] {escape(line)}", soft_wrap=True)
     for check in report.checks:
         mark = "[green]ok[/green]  " if check.passed else "[yellow]warn[/yellow]"
         console.print(f"  {mark} {escape(check.name)}: {escape(check.message)}", soft_wrap=True)

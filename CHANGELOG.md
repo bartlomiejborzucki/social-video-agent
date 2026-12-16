@@ -29,6 +29,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   before even when the pause is under the profile's `min_cut_gap`, to remove a
   stammer mid-sentence; `cut_padding` sets the padding on that join. The
   padding on either side stays under half the pause, so nothing plays twice.
+- `word_source` on a word-anchored graphic (and `source` in an
+  `item_at_words` entry): `occurrence` counts only that recording's words, so
+  a graphic meant for the answer does not land on the same word in the
+  question. `compile` and `motion qa` print the second every word graphic
+  starts at, listing every time a repeated word is said, and `compile` and the
+  render warn when a word lands more than 2 s from the planned start.
 - Every render measures the bed in the file, under the voice and under the end
   card, and records it in the render manifest; brand QA reports it against the
   voice and the targets.

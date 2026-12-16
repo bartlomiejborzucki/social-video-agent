@@ -56,7 +56,10 @@ def test_stickers_and_shakes_land_on_their_word_and_occurrence() -> None:
     sticker = anchored.elements[0]
     assert (sticker.start, sticker.end) == pytest.approx((7.52, 8.32))
     assert (anchored.shakes[0].start, anchored.shakes[0].end) == pytest.approx((9.0, 9.4))
-    assert len(notes) == 2
+    moved = [n for n in notes if not n.startswith("check: ")]
+    assert len(moved) == 2
+    # Both landed far from where the plan put them, and say so.
+    assert len(notes) - len(moved) == 2
     with pytest.raises(ValueError, match="occurrence 3 does not exist"):
         anchor_to_words(
             MotionPlan(rationale="r", elements=[_sticker(at_word="Zgodziłeś", occurrence=3)]),

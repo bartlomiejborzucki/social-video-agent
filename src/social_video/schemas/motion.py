@@ -280,6 +280,9 @@ class WordAnchor(BaseModel):
 
     word: str = Field(min_length=1, max_length=60)
     occurrence: int = Field(default=1, ge=1)
+    #: Count only the times this recording says it; default the element's
+    #: `word_source`, else the whole edit.
+    source: str | None = Field(default=None, max_length=80)
 
 
 class Person(BaseModel):
@@ -386,6 +389,10 @@ class MotionElement(Artifact):
     #: word's ``occurrence``-th appearance in the captions.
     at_word: str | None = Field(default=None, max_length=60)
     occurrence: int = Field(default=1, ge=1)
+    #: Count `occurrence` only among the words this recording says (its id in
+    #: the EDL, e.g. the answer's), not across the whole edit, where the same
+    #: word in the question comes first.
+    word_source: str | None = Field(default=None, max_length=80)
     #: Start the element at a moment of a recording instead of at an output
     #: time: any type, labels included. Its length is kept, unless
     #: ``until_source`` names the moment it ends.
@@ -938,6 +945,10 @@ class Shake(Artifact):
     frequency_hz: float = Field(default=9.0, ge=2.0, le=20.0)
     at_word: str | None = Field(default=None, max_length=60)
     occurrence: int = Field(default=1, ge=1)
+    #: Count `occurrence` only among the words this recording says (its id in
+    #: the EDL, e.g. the answer's), not across the whole edit, where the same
+    #: word in the question comes first.
+    word_source: str | None = Field(default=None, max_length=80)
     #: Start at a moment of a recording instead; see `SourceAnchor`.
     at_source: SourceAnchor | None = None
     reason: str = Field(min_length=1, max_length=300)
@@ -1023,6 +1034,10 @@ class Effect(Artifact):
     end: float = Field(gt=0)
     at_word: str | None = Field(default=None, max_length=60)
     occurrence: int = Field(default=1, ge=1)
+    #: Count `occurrence` only among the words this recording says (its id in
+    #: the EDL, e.g. the answer's), not across the whole edit, where the same
+    #: word in the question comes first.
+    word_source: str | None = Field(default=None, max_length=80)
     #: Start at a moment of a recording instead; see `SourceAnchor`.
     at_source: SourceAnchor | None = None
     #: A tilt's angle in degrees; negative tilts left.
@@ -1073,6 +1088,10 @@ class PunchIn(Artifact):
     #: start of that word's ``occurrence``-th appearance in the captions.
     at_word: str | None = Field(default=None, max_length=60)
     occurrence: int = Field(default=1, ge=1)
+    #: Count `occurrence` only among the words this recording says (its id in
+    #: the EDL, e.g. the answer's), not across the whole edit, where the same
+    #: word in the question comes first.
+    word_source: str | None = Field(default=None, max_length=80)
     #: Start at a moment of a recording instead; see `SourceAnchor`.
     at_source: SourceAnchor | None = None
     reason: str = Field(min_length=1, max_length=300)

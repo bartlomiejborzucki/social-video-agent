@@ -8,7 +8,10 @@ timeline. Moving a cut then moves the graphic with the word instead of
 leaving it behind.
 
 A word the captions do not hold is an error: a graphic for a word nobody says
-would land on nothing.
+would land on nothing. The count runs over the whole edit, so the same word in
+a question comes before the answer's: `word_source` counts only the words one
+recording says, and a word placed more than `FAR_FROM_PLAN_S` from where the
+plan put it is reported, with every time it is said.
 """
 
 from __future__ import annotations
@@ -29,6 +32,10 @@ from social_video.schemas.motion import (
 
 #: After the last point of a list enters, it stays at least this long.
 ITEM_HOLD_S = 1.5
+#: A word found further than this from the planned start is reported.
+FAR_FROM_PLAN_S = 2.0
+#: Notes that ask for a look, among those that say what moved.
+CHECK = "check: "
 
 
 def word_key(text: str) -> str:
@@ -177,16 +184,32 @@ def anchor_to_words(
         raise ValueError("graphics anchored to a word (at_word) need the caption track")
     words = word_times(captions)
     notes: list[str] = list(placed)
+    said = _word_finder(words, edl)
 
-    def find(word: str, occurrence: int) -> float:
-        key = word_key(word)
-        hits = [start for text, start, _end in words if text == key]
+    def find(
+        word: str,
+        occurrence: int,
+        source: str | None = None,
+        planned: float | None = None,
+        what: str = "",
+    ) -> float:
+        hits = said(word, source)
+        where = f" by {source!r}" if source else " in the captions"
         if len(hits) < occurrence:
             raise ValueError(
-                f"at_word {word!r} is said {len(hits)} time(s) in the captions; "
+                f"at_word {word!r} is said {len(hits)} time(s){where}; "
                 f"occurrence {occurrence} does not exist"
             )
-        return round(hits[occurrence - 1], 3)
+        found = round(hits[occurrence - 1], 3)
+        if planned is not None and abs(found - planned) > FAR_FROM_PLAN_S:
+            times = ", ".join(f"{t:.2f}s" for t in hits[:6])
+            hint = "" if source else "; word_source counts one recording's words only"
+            notes.append(
+                f"{CHECK}{what} on {word!r} (occurrence {occurrence}) resolved to {found:.2f}s, "
+                f"{abs(found - planned):.1f}s from its planned {planned:.2f}s. "
+                f"Said{where} at {times}{hint}"
+            )
+        return found
 
     elements = []
     for element in plan.elements:
@@ -195,7 +218,10 @@ def anchor_to_words(
         elif element.type is MotionElementType.STRIKE:
             element = _anchor_strike(element, find, notes, duration)
         elif element.at_word:
-            start = find(element.at_word, element.occurrence)
+            start = find(
+                element.at_word, element.occurrence, element.word_source, element.start,
+                element.type.value,
+            )  # fmt: skip
             length = element.end - element.start
             if abs(start - element.start) > 1e-3:
                 notes.append(f"{element.type.value} on {element.at_word!r} placed at {start:.2f}s")
@@ -204,7 +230,7 @@ def anchor_to_words(
     moved_shakes = []
     for shake in plan.shakes:
         if shake.at_word:
-            start = find(shake.at_word, shake.occurrence)
+            start = find(shake.at_word, shake.occurrence, shake.word_source, shake.start, "shake")
             length = shake.end - shake.start
             if abs(start - shake.start) > 1e-3:
                 notes.append(f"shake on {shake.at_word!r} placed at {start:.2f}s")
@@ -215,7 +241,9 @@ def anchor_to_words(
         result = []
         for item in items:
             if item.at_word:
-                start = find(item.at_word, item.occurrence)
+                start = find(
+                    item.at_word, item.occurrence, item.word_source, item.start, name(item)
+                )
                 length = item.end - item.start
                 if abs(start - item.start) > 1e-3:
                     notes.append(f"{name(item)} on {item.at_word!r} placed at {start:.2f}s")
@@ -247,7 +275,9 @@ def _anchor_items(
     has been on screen for `ITEM_HOLD_S`.
     """
     assert element.item_at_words is not None
-    times = [find(a.word, a.occurrence) for a in element.item_at_words]
+    times = [
+        find(a.word, a.occurrence, a.source or element.word_source) for a in element.item_at_words
+    ]
     if any(b < a for a, b in pairwise(times)):
         pairs = zip(element.item_at_words, times, strict=True)
         said = ", ".join(f"{a.word!r} at {t:.2f}s" for a, t in pairs)
@@ -290,7 +320,10 @@ def _anchor_strike(
     start, end = element.start, element.end
     crossed, replaced = element.strike_at, element.replace_at
     if element.at_word:
-        word = find(element.at_word, element.occurrence)
+        word = find(
+            element.at_word, element.occurrence, element.word_source,
+            crossed if crossed is not None else None, "strike",
+        )  # fmt: skip
         if crossed is not None:
             shift = word - crossed
             start, end = start + shift, end + shift
@@ -304,7 +337,7 @@ def _anchor_strike(
             notes.append(f"strike on {element.at_word!r} crosses out at {word:.2f}s")
         crossed = word
     if element.replace_at_word:
-        word = find(element.replace_at_word, element.replace_occurrence)
+        word = find(element.replace_at_word, element.replace_occurrence, element.word_source)
         if replaced is None or abs(replaced - word) > 1e-3:
             notes.append(f"strike replaced on {element.replace_at_word!r} at {word:.2f}s")
         replaced = word
@@ -322,3 +355,79 @@ def _anchor_strike(
             "replace_at": replaced,
         }
     )
+
+
+def _word_finder(words: list[tuple[str, float, float]], edl: EDL | None):
+    """Where a word is said on the output timeline, optionally by one recording only."""
+    timeline = Timeline(edl) if edl is not None else None
+
+    def source_at(time: float) -> str | None:
+        assert timeline is not None
+        for piece in timeline.slices:
+            if piece.output_start - 1e-6 <= time < piece.output_end - 1e-6:
+                return piece.range.effective_audio_source
+        return None
+
+    def said(word: str, source: str | None = None) -> list[float]:
+        key = word_key(word)
+        hits = [start for text, start, _end in words if text == key]
+        if source is None:
+            return hits
+        if timeline is None:
+            raise ValueError(f"word_source {source!r} on {word!r} needs the edit (edl.json)")
+        if not timeline.slices_for_source(source):
+            known = ", ".join(sorted({p.range.effective_audio_source for p in timeline.slices}))
+            raise ValueError(f"word_source {source!r} is not a recording this edit plays ({known})")
+        return [t for t in hits if source_at(t) == source]
+
+    return said
+
+
+def describe_anchors(
+    plan: MotionPlan, captions: CaptionTrack | None, edl: EDL | None = None
+) -> list[str]:
+    """Each word-anchored item, the word it is on and the second it starts at.
+
+    Read after anchoring. A word said more than once lists every time, so a
+    graphic on the question's word instead of the answer's shows here.
+    """
+    if captions is None or not needs_anchoring(plan):
+        return []
+    said = _word_finder(word_times(captions), edl)
+    lines: list[str] = []
+
+    def line(what: str, word: str, occurrence: int, source: str | None, at: float) -> None:
+        try:
+            hits = said(word, source)
+        except ValueError as exc:
+            lines.append(f"{what} on {word!r}: {exc}")
+            return
+        scope = f" by {source}" if source else ""
+        also = ""
+        if len(hits) > 1:
+            also = f" (said{scope} {len(hits)}x: " + ", ".join(f"{t:.2f}s" for t in hits[:6]) + ")"
+        lines.append(f"{what} on {word!r} #{occurrence}{scope} -> {at:.2f}s{also}")
+
+    for element in plan.elements:
+        kind = element.type.value
+        if element.item_at_words and element.item_times:
+            for number, (anchor, at) in enumerate(
+                zip(element.item_at_words, element.item_times, strict=False), 1
+            ):
+                line(f"{kind} item {number}", anchor.word, anchor.occurrence,
+                     anchor.source or element.word_source, at)  # fmt: skip
+        elif element.at_word:
+            at = element.strike_at if element.strike_at is not None else element.start
+            line(kind, element.at_word, element.occurrence, element.word_source, at)
+        if element.replace_at_word and element.replace_at is not None:
+            line(f"{kind} replacement", element.replace_at_word, element.replace_occurrence,
+                 element.word_source, element.replace_at)  # fmt: skip
+    for name, items in (("shake", plan.shakes), ("punch-in", plan.punch_ins)):
+        for item in items:
+            if item.at_word:
+                line(name, item.at_word, item.occurrence, item.word_source, item.start)
+    for effect in plan.effects:
+        if effect.at_word:
+            line(effect.type.value, effect.at_word, effect.occurrence, effect.word_source,
+                 effect.start)  # fmt: skip
+    return lines

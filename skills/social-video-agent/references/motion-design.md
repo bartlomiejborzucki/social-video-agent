@@ -313,6 +313,14 @@ the render move every anchor to its caption word and print each move; a word
 the captions do not hold is an error. A list or strike stays until its last
 line has been read, but never past the end of the edit.
 
+`occurrence` counts over the whole edit, so in a question-and-answer reel the
+question's "bajka" comes before the answer's. `word_source: "odpowiedz"` (the
+recording's id in the EDL; `source` inside an `item_at_words` entry) counts
+only the words that recording says. `compile` and `motion qa` print the second
+every word graphic starts at, with every time a repeated word is said, and
+`compile` and the render warn (`check`) when a word lands more than 2 s from
+the planned `start`.
+
 **Anchored to the recording.** Times in the plan are on the output timeline,
 which moves with every cut. `at_source: {"source": "kamera", "time": 12.4}`
 starts any element -- a label too -- at that moment of a recording instead,

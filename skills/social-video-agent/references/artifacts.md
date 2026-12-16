@@ -231,7 +231,7 @@ Allowed element types:
 
 - `sticker` — `emoji` (in `sticker_allowlist`, optionally `animated_emoji:
   true`) or `image_asset` (PNG, WebP, SVG), 0.6–1.5 s, from 0.3 s, optional
-  `at_word` + `occurrence`, `animation`
+  `at_word` + `occurrence` (+ `word_source` to count one recording's words), `animation`
   (`pop`, `shake`, `pulse`, `drop`), `size_pct`, `x_pct`, `y_pct`.
 
 - `list`, `steps` — optional `item_at_words`: one entry per item, a word or

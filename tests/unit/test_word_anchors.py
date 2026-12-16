@@ -117,3 +117,61 @@ def test_a_list_is_never_held_past_the_end_of_the_edit() -> None:
     anchored, _ = anchor_to_words(plan, _track(), duration=7.2)
     # The last point (6.5 s) would stay to 8.0 s; the edit ends at 7.2 s.
     assert anchored.elements[0].end == pytest.approx(7.2)
+
+
+#: Ania asks "Czy bajka pomaga?" (0-2 s), Kasia answers "Tak, bajka..." (2-6 s).
+QA_SPOKEN = [("Czy", 0.2, 0.4), ("bajka", 0.5, 0.9), ("pomaga?", 0.9, 1.5),
+             ("Tak,", 2.3, 2.6), ("bajka", 2.7, 3.1), ("uspokaja.", 3.1, 3.8)]  # fmt: skip
+
+
+def _qa_track() -> CaptionTrack:
+    words = [CaptionWord(text=w, start=s, end=e) for w, s, e in QA_SPOKEN]
+    return CaptionTrack(cues=[CaptionCue(index=1, start=0.2, end=3.8, text="...", words=words)])
+
+
+def _qa_edl():
+    from social_video.schemas.edl import EDL, EDLRange
+
+    return EDL(ranges=[EDLRange(source="pytanie", start=10.0, end=12.0),
+                       EDLRange(source="odpowiedz", start=40.0, end=44.0)])  # fmt: skip
+
+
+def _sticker(**fields) -> MotionElement:
+    values = {"type": "sticker", "start": 6.0, "end": 7.0, "emoji": "📖",
+              "at_word": "bajka", "reason": "The answer's word."}  # fmt: skip
+    values.update(fields)
+    return MotionElement(**values)
+
+
+def test_a_word_far_from_its_planned_start_is_reported_with_every_time_it_is_said() -> None:
+    plan = MotionPlan(rationale="r", elements=[_sticker()])
+
+    anchored, notes = anchor_to_words(plan, _qa_track(), edl=_qa_edl())
+
+    assert anchored.elements[0].start == pytest.approx(0.5), "the question's word comes first"
+    check = [n for n in notes if n.startswith("check: ")]
+    assert len(check) == 1
+    assert "resolved to 0.50s, 5.5s from its planned 6.00s" in check[0]
+    assert "at 0.50s, 2.70s" in check[0] and "word_source" in check[0]
+
+
+def test_word_source_counts_only_the_answers_words() -> None:
+    from social_video.motion.anchors import describe_anchors
+
+    plan = MotionPlan(
+        rationale="r", elements=[_sticker(start=2.5, end=3.5, word_source="odpowiedz")]
+    )
+
+    anchored, notes = anchor_to_words(plan, _qa_track(), edl=_qa_edl())
+
+    assert anchored.elements[0].start == pytest.approx(2.7)
+    assert not [n for n in notes if n.startswith("check: ")]
+    assert describe_anchors(anchored, _qa_track(), _qa_edl()) == [
+        "sticker on 'bajka' #1 by odpowiedz -> 2.70s"
+    ]
+    whole = describe_anchors(MotionPlan(rationale="r", elements=[_sticker(start=0.5, end=1.5)]),
+                             _qa_track(), _qa_edl())  # fmt: skip
+    assert whole == ["sticker on 'bajka' #1 -> 0.50s (said 2x: 0.50s, 2.70s)"]
+    with pytest.raises(ValueError, match="'telefon' is not a recording this edit plays"):
+        anchor_to_words(MotionPlan(rationale="r", elements=[_sticker(word_source="telefon")]),
+                        _qa_track(), edl=_qa_edl())  # fmt: skip

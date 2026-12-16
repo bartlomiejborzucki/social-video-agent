@@ -637,7 +637,7 @@ def stage_render(
         reactive = load_artifact(MotionPlan, workspace.motion_plan)
     ffmpeg_shakes = None
     if reactive is not None:
-        from social_video.motion.anchors import anchor_to_words
+        from social_video.motion.anchors import CHECK, anchor_to_words
 
         anchored, notes = anchor_to_words(
             reactive, _caption_json(captions, edl), duration=edl.total_duration, edl=edl
@@ -646,7 +646,7 @@ def stage_render(
             if persist_artifacts:
                 save_artifact(anchored, workspace.motion_plan)
             for note in notes:
-                log.info("%s", note)
+                (log.warning if note.startswith(CHECK) else log.info)("%s", note)
         if renderer is Renderer.REMOTION:
             motion_plan = anchored
         else:
@@ -1377,6 +1377,16 @@ def anchor_workspace_reactions(workspace: Workspace, edl: EDL) -> list[str]:
     if notes:
         save_artifact(anchored, workspace.motion_plan)
     return notes
+
+
+def workspace_word_anchors(workspace: Workspace, edl: EDL) -> list[str]:
+    """The second each word-anchored graphic of the motion plan starts at, and why there."""
+    from social_video.motion.anchors import describe_anchors
+
+    if not workspace.motion_plan.is_file():
+        return []
+    plan = load_artifact(MotionPlan, workspace.motion_plan)
+    return describe_anchors(plan, _caption_json(None, edl), edl)
 
 
 def _caption_json(captions: Path | None, edl: EDL) -> CaptionTrack | None:
