@@ -387,3 +387,31 @@ def test_a_forced_compile_keeps_the_caption_fixes(tmp_path: Path) -> None:
     out = " ".join(result.output.split())
     assert "captions fix 'kubek' -> 'kubeczek' (at 0.50s) is not in the rebuilt captions" in out
     assert "'pobaw' -> 'baw'" not in out
+
+
+def test_a_transcript_under_another_recordings_name_is_refused(tmp_path: Path) -> None:
+    ws = Workspace.at(tmp_path / "edit").ensure()
+    answer = _transcript("odpowiedz", [("Tak.", 1.0, 1.4)])
+    save_artifact(answer.model_copy(update={"source_id": "odpowiedz-1"}),
+                  ws.transcript_for("odpowiedz"))  # fmt: skip
+    plan = EditPlan(goal="Ania pyta, Kasia odpowiada.",
+                    items=[_keep("odpowiedz", 1.0, 1.4, 0)])  # fmt: skip
+
+    with pytest.raises(ValidationError, match=r"transcript of 'odpowiedz-1'.*'odpowiedz'"):
+        plan_transcripts(plan, ws, primary=None)
+
+
+def test_a_recording_the_edit_hears_without_a_transcript_is_named() -> None:
+    from social_video.pipeline import uncaptioned_warning
+
+    question = _transcript("pytanie", [("Jak?", 0.5, 0.9)])
+    edl = EDL(ranges=[EDLRange(source="pytanie", start=0.4, end=1.0),
+                      EDLRange(source="odpowiedz", start=1.0, end=3.0)])  # fmt: skip
+
+    warning = uncaptioned_warning(edl, [question])
+
+    assert warning is not None
+    assert "no transcript of 'odpowiedz'" in warning and "2.0s" in warning
+    assert "Transcripts here are of: pytanie" in warning
+    answer = _transcript("odpowiedz", [("Tak.", 1.0, 1.4)])
+    assert uncaptioned_warning(edl, [question, answer]) is None

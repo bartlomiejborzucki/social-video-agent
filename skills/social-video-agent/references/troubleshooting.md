@@ -102,6 +102,13 @@ replace it with ad-hoc React edits or random effects.
 **Captions do not appear.** The ffmpeg build lacks libass. `doctor` reports
 this. Homebrew's formula has shipped without it.
 
+**Part of the edit has no captions.** Captions come from the transcript whose
+`source_id` is the recording the range plays. `compile` warns when the edit
+hears a recording no transcript covers ("no transcript of 'odpowiedz'...") and
+names the transcripts it has; a file under `transcripts/` that holds another
+recording's id is refused. Transcribe that recording into the workspace, or
+fix the `source_id` if it is the same recording under another name.
+
 **Captions render as empty boxes.** The font lacks those glyphs. `doctor`
 reports coverage per language. Install Noto Sans.
 

@@ -381,8 +381,39 @@ def plan_transcripts(
                 f"the plan keeps words from {source_id!r}, which has no transcript in "
                 f"{workspace.transcripts}; run `transcribe` on that recording with this workspace"
             )
-        found[source_id] = load_artifact(Transcript, path)
+        loaded = load_artifact(Transcript, path)
+        if loaded.source_id != source_id:
+            # Its words would be looked up under the other id, find no range
+            # and leave this recording's part of the edit without captions.
+            raise ValidationError(
+                f"{path} holds a transcript of {loaded.source_id!r}, but the plan keeps words "
+                f"from {source_id!r} and the workspace knows the recording by that name. "
+                f"Transcribe it again into this workspace, or set its source_id to "
+                f"{source_id!r} if it is the same recording"
+            )
+        found[source_id] = loaded
     return found
+
+
+def uncaptioned_sources(edl: EDL, transcripts: list[Transcript]) -> list[str]:
+    """Recordings the edit hears that no transcript covers, so their words get no captions."""
+    heard = {r.effective_audio_source for r in edl.ranges if not r.muted}
+    covered = {t.source_id for t in transcripts}
+    return sorted(heard - covered)
+
+
+def uncaptioned_warning(edl: EDL, transcripts: list[Transcript]) -> str | None:
+    missing = uncaptioned_sources(edl, transcripts)
+    if not missing:
+        return None
+    seconds = sum(r.output_duration for r in edl.ranges if r.effective_audio_source in missing)
+    have = ", ".join(sorted({t.source_id for t in transcripts})) or "none"
+    return (
+        f"no transcript of {', '.join(repr(m) for m in missing)}, which the edit hears for "
+        f"{seconds:.1f}s: those words get no captions. Transcripts here are of: {have}. "
+        "Transcribe that recording into this workspace, or check the source_id in its "
+        "transcript"
+    )
 
 
 def sync_end_hold(workspace: Workspace, edl: EDL) -> EDL:
@@ -479,12 +510,14 @@ def stage_captions(
     *,
     persist_edl: bool = True,
     prebuilt: CaptionTrack | None = None,
+    notes: list[str] | None = None,
 ) -> tuple[CaptionTrack, Path]:
     """Build caption data and render it to ASS, ready for the final burn-in.
 
     Pass every transcript an edit cuts between; their cues become one track.
     ``persist_edl=False`` sets ``edl.captions`` without writing the workspace
-    EDL, for an EDL that is not the edit (an opening variant).
+    EDL, for an EDL that is not the edit (an opening variant). A recording
+    the edit hears with no transcript is reported in ``notes``, else logged.
     """
     timeline = Timeline(edl)
     from social_video.editorial.brief import opening_line
@@ -496,6 +529,15 @@ def stage_captions(
             fixes = load_artifact(CaptionTrack, previous).fixes
         except Exception:  # an unreadable track is being replaced anyway
             fixes = []
+    if prebuilt is None and (
+        warning := uncaptioned_warning(
+            edl, transcript if isinstance(transcript, list) else [transcript]
+        )
+    ):
+        if notes is None:
+            log.warning("%s", warning)
+        else:
+            notes.append(warning)
     track = prebuilt or build_caption_track(
         transcript, timeline, style=brand.captions, opening_text=opening_line(workspace, transcript)
     )

@@ -482,7 +482,9 @@ def compile_edl(
         if wanted:
             used = {r.effective_audio_source for r in edl.ranges}
             heard = [t for t in [transcript, *others.values()] if t.source_id in used]
-            track, _ass = stage_captions(heard or [transcript], edl, ws, load_workspace_brand(ws))
+            track, _ass = stage_captions(
+                heard or [transcript], edl, ws, load_workspace_brand(ws), notes=fitted
+            )
             carried = track.fixes
             for note in anchor_workspace_reactions(ws, edl):
                 err_console.print(f"[green]anchored[/green] {escape(note)}")

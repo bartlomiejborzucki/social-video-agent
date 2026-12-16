@@ -35,6 +35,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- A transcript whose `source_id` was not the recording the edit plays was
+  passed over without a word, and that part of the edit came out without
+  captions. `compile` now warns, naming the recording and the transcripts it
+  has, and a transcript filed under another recording's name is refused.
 - Ducking compared the voice as recorded with its threshold, so a quiet
   recording never crossed it and the bed stayed up under the speech. The key
   is now the voice at its finished level.
