@@ -65,6 +65,14 @@ class PlanItem(Artifact):
     grade: str = Field(default="", description="Named look, e.g. mono or mono_contrast.")
     #: A text story's sentence for this shot, shown over it in place of speech.
     story_text: str | None = Field(default=None, max_length=120)
+    #: Cut at the join with the kept item before this one, even when the
+    #: pause between them is shorter than the profile's `min_cut_gap` -- a
+    #: stammer inside a sentence ("wsp- wspólna"). Without it such a join runs
+    #: on and keeps what lies between.
+    force_cut: bool = False
+    #: Padding on both sides of that join, in seconds, in place of the
+    #: profile's `cut_padding`. Only with `force_cut`.
+    cut_padding: float | None = Field(default=None, ge=0.0, le=0.5)
 
     @model_validator(mode="after")
     def _check_interval(self) -> PlanItem:
@@ -76,6 +84,8 @@ class PlanItem(Artifact):
         start, end = self.audio_start, self.audio_end
         if start is not None and end is not None and end <= start:
             raise ValueError(f"audio ends at {end}, not after its start {start}")
+        if self.cut_padding is not None and not self.force_cut:
+            raise ValueError("cut_padding sets the padding of a force_cut join; add force_cut")
         return self
 
     @property

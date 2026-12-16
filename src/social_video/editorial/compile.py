@@ -8,7 +8,7 @@ decision's reason carried through so the EDL stays readable.
 from __future__ import annotations
 
 from social_video.editorial.acoustic import AcousticEdges
-from social_video.editorial.boundaries import snap_range, text_in
+from social_video.editorial.boundaries import SnapResult, snap_range, text_in
 from social_video.schemas.brand import OutputProfile
 from social_video.schemas.edl import (
     CONTINUOUS,
@@ -98,14 +98,29 @@ def compile_plan(
         if item.action is PlanAction.DROP and item.cut is not None
     )
 
+    forced_at = {
+        (item.start, item.end): _forced_padding(item, profile.cut_padding)
+        for item in plan.kept
+        if item.force_cut
+    }
+    raw = [snap_range(transcript, s, e, padding=0.0, source_duration=duration)
+           for s, e, _ in intervals]  # fmt: skip
+    start_pads, end_pads = _seam_pads(
+        raw, [forced_at.get((s, e)) for s, e, _ in intervals], [True] * len(intervals),
+        [s for s, _, _ in intervals],
+    )  # fmt: skip
+
     ranges: list[EDLRange] = []
-    for start, end, reason in intervals:
+    forced: set[int] = set()
+    for number, (start, end, reason) in enumerate(intervals):
         snapped = snap_range(
             transcript,
             start,
             end,
             padding=profile.cut_padding,
             source_duration=duration,
+            start_padding=start_pads[number],
+            end_padding=end_pads[number],
         )
         if snapped.end - snapped.start < 0.08:
             continue
@@ -113,7 +128,11 @@ def compile_plan(
         low, high = snapped.start, snapped.end
         if edges is not None:
             low, high = edges.refine(transcript, low, high, padding=profile.cut_padding)
+            low, high = _keep_forced_edges(low, high, snapped, start_pads[number], end_pads[number])
             because += _edge_note(snapped.start, snapped.end, low, high)
+        if start_pads[number] is not None:
+            forced.add(len(ranges))
+            because += f"; cut forced at the join before it (padding {start_pads[number]:.2f}s)"
         # A cut candidate's span is already word-aligned and already includes
         # the right amount of silence, so it is removed exactly, not re-snapped:
         # snapping could pull a short filler's edge back over the filler.
@@ -144,7 +163,7 @@ def compile_plan(
             "Check the drop spans in edit-plan.json."
         )
 
-    ranges = join_seams(ranges, profile.min_cut_gap)
+    ranges = join_seams(ranges, profile.min_cut_gap, forced=forced)
     _check_tail(edges, {sid: transcript}, ranges)
     mode = reframe_mode or ReframeMode(profile.default_reframe)
     return EDL(
@@ -182,13 +201,28 @@ def _compile_items(
             + ", ".join(repr(m) for m in missing)
             + "; transcribe every recording the plan keeps words from into this workspace"
         )
+    raw = [
+        snap_range(transcripts[item.sound_source], *item.sound_span, padding=0.0,
+                   source_duration=transcripts[item.sound_source].duration)
+        for _n, item in ordered
+    ]  # fmt: skip
+    start_pads, end_pads = _seam_pads(
+        raw,
+        [_forced_padding(item, profile.cut_padding) if item.force_cut else None
+         for _n, item in ordered],
+        [k > 0 and ordered[k - 1][1].sound_source == item.sound_source
+         for k, (_n, item) in enumerate(ordered)],
+        [item.sound_span[0] for _n, item in ordered],
+    )  # fmt: skip
     ranges: list[EDLRange] = []
-    for number, item in ordered:
+    forced: set[int] = set()
+    for position, (number, item) in enumerate(ordered):
         transcript = transcripts[item.sound_source]
         low, high = item.sound_span
         snapped = snap_range(
-            transcript, low, high, padding=profile.cut_padding, source_duration=transcript.duration
-        )
+            transcript, low, high, padding=profile.cut_padding, source_duration=transcript.duration,
+            start_padding=start_pads[position], end_padding=end_pads[position],
+        )  # fmt: skip
         because = item.reason or _describe(snapped.start_reason, snapped.end_reason)
         low, high = snapped.start, snapped.end
         if edges is not None:
@@ -198,7 +232,13 @@ def _compile_items(
             low, high = edges.refine(
                 transcript, low, high, padding=profile.cut_padding, limit_end=limit
             )
+            low, high = _keep_forced_edges(
+                low, high, snapped, start_pads[position], end_pads[position]
+            )
             because += _edge_note(snapped.start, snapped.end, low, high)
+        if start_pads[position] is not None:
+            forced.add(len(ranges))
+            because += f"; cut forced at the join before it (padding {start_pads[position]:.2f}s)"
         quote = text_in(transcript, low, high)[:300]
         if item.audio_source is not None:
             voice = high - low
@@ -251,7 +291,7 @@ def _compile_items(
             "the plan removes everything; nothing would be left to render. "
             "Check the kept items in edit-plan.json."
         )
-    ranges = join_seams(ranges, profile.min_cut_gap)
+    ranges = join_seams(ranges, profile.min_cut_gap, forced=forced)
     _check_tail(edges, transcripts, ranges)
     mode = reframe_mode or ReframeMode(profile.default_reframe)
     return EDL(
@@ -263,7 +303,59 @@ def _compile_items(
     )
 
 
-def join_seams(ranges: list[EDLRange], min_gap: float) -> list[EDLRange]:
+def _forced_padding(item: PlanItem, default: float) -> float:
+    return default if item.cut_padding is None else item.cut_padding
+
+
+def _seam_pads(
+    raw: list[SnapResult],
+    forced: list[float | None],
+    same_take: list[bool],
+    starts: list[float],
+) -> tuple[list[float | None], list[float | None]]:
+    """The padding on each side of every forced join, by position.
+
+    The padding on either side of a forced join is at most half the pause
+    between the two items' words, so neither side reaches into the stretch
+    the cut removes and nothing is heard twice.
+    """
+    start_pads: list[float | None] = [None] * len(raw)
+    end_pads: list[float | None] = [None] * len(raw)
+    for k in range(1, len(raw)):
+        pad = forced[k]
+        if pad is None:
+            continue
+        if same_take[k]:
+            room = (raw[k].start - raw[k - 1].end) / 2.0
+            if room <= 0:
+                raise ValueError(
+                    f"force_cut on the item at {starts[k]:.2f}s: it starts where the item before "
+                    "ends, so there is nothing between them to cut. Leave the stammer between "
+                    "the two items."
+                )
+            pad = min(pad, room)
+        start_pads[k] = end_pads[k - 1] = round(pad, 4)
+    return start_pads, end_pads
+
+
+def _keep_forced_edges(
+    low: float,
+    high: float,
+    snapped: SnapResult,
+    start_pad: float | None,
+    end_pad: float | None,
+) -> tuple[float, float]:
+    """Acoustic refinement does not move a forced join back over what it removes."""
+    if start_pad is not None:
+        low = max(low, snapped.start)
+    if end_pad is not None:
+        high = min(high, snapped.end)
+    return low, high
+
+
+def join_seams(
+    ranges: list[EDLRange], min_gap: float, *, forced: set[int] | frozenset[int] = frozenset()
+) -> list[EDLRange]:
     """Close the cuts that remove nothing.
 
     A plan names its passages one by one -- a beat each -- and two that follow
@@ -274,11 +366,15 @@ def join_seams(ranges: list[EDLRange], min_gap: float) -> list[EDLRange]:
     range is marked as running on: ``continuous`` when it looks the same,
     ``punch`` when only its framing differs. Beats, quotes and looks stay per
     range, so labels and zooms still land where the plan put them.
+
+    A range whose index is in ``forced`` (its plan item has `force_cut`) is
+    never joined to the one before: the pause is short, but it holds a
+    stammer to remove.
     """
     joined = list(ranges)
     for index in range(1, len(joined)):
         before, after = joined[index - 1], joined[index]
-        if not _same_take(before, after):
+        if index in forced or not _same_take(before, after):
             continue
         gap = after.start - before.end
         if gap >= min_gap or after.start <= before.start or after.end <= before.end:

@@ -168,3 +168,64 @@ def test_a_seam_the_recording_runs_on_across_gets_no_accent() -> None:
     found = find_accents(TAKE, _two_ranges(2.14, transition_in=CONTINUOUS), energy_preset("bold"))
 
     assert not [c for c in found.candidates if c.kind in (AccentKind.JUMP, AccentKind.TRANSITION)]
+
+
+#: Kasia stammers mid-sentence: "wsp-" before "wspólna", 0.3 s between the
+#: two words a plan keeps, so the padded join falls under `min_cut_gap`.
+STAMMER = _transcript(
+    [("To", 1.0, 1.2), ("nasza", 1.25, 1.7), ("wsp", 1.76, 1.92),
+     ("wspólna", 2.0, 2.5), ("sprawa.", 2.55, 3.1)]
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("transcript", [STAMMER, _transcript(
+    [("To", 1.0, 1.2), ("nasza", 1.25, 1.7), ("wspólna", 2.0, 2.5), ("sprawa.", 2.55, 3.1)]
+)], ids=["stammer transcribed", "stammer not transcribed"])  # fmt: skip
+def test_a_forced_cut_removes_a_short_stammer_without_playing_anything_twice(
+    transcript: Transcript,
+) -> None:
+    profile = load_profile("talking-head")
+    before, after = _keep(1.0, 1.7, "Pytanie"), _keep(2.0, 3.1, "Pytanie")
+
+    run_on = compile_plan(_plan(before, after), transcript, profile)
+    assert run_on.ranges[1].runs_on, "without force_cut the short pause runs on"
+
+    forced = after.model_copy(update={"force_cut": True})
+    first, second = compile_plan(_plan(before, forced), transcript, profile).ranges
+
+    assert second.transition_in == "cut" and not second.runs_on
+    assert "cut forced" in second.reason
+    assert 1.7 <= first.end < second.start <= 2.0, "nothing heard twice, no word clipped"
+    if any(word.text == "wsp" for word in transcript.words):
+        assert first.end <= 1.76 and second.start >= 1.92, "the stammer itself is not kept"
+    assert Timeline(compile_plan(_plan(before, forced), transcript, profile)).cut_boundaries()
+
+
+def test_a_forced_cut_takes_its_own_padding_and_needs_a_gap() -> None:
+    profile = load_profile("talking-head")
+    before = _keep(1.0, 1.7, "Pytanie")
+    tight = _keep(2.0, 3.1, "Pytanie", force_cut=True, cut_padding=0.02)
+
+    first, second = compile_plan(_plan(before, tight), STAMMER, profile).ranges
+    assert first.end == pytest.approx(1.72) and second.start == pytest.approx(1.98)
+
+    with pytest.raises(ValueError, match="nothing between them to cut"):
+        compile_plan(_plan(before, _keep(1.25, 3.1, "Pytanie", force_cut=True)), STAMMER, profile)
+    with pytest.raises(ValueError, match="add force_cut"):
+        _keep(2.0, 3.1, "Pytanie", cut_padding=0.02)
+
+
+def test_a_forced_cut_works_in_an_edit_of_several_recordings() -> None:
+    question = _transcript([("Jak", 0.5, 0.8), ("zacząć?", 0.85, 1.4)])
+    question = question.model_copy(update={"source_id": "pytanie"})
+    plan = _plan(
+        PlanItem(action=PlanAction.KEEP, source="pytanie", start=0.5, end=1.4, order=0),
+        _keep(1.0, 1.7, "Odpowiedź").model_copy(update={"order": 1}),
+        _keep(2.0, 3.1, "Odpowiedź", force_cut=True).model_copy(update={"order": 2}),
+    )
+
+    edl = compile_plan(plan, STAMMER, load_profile("talking-head"),
+                       transcripts={"pytanie": question})  # fmt: skip
+
+    _q, first, second = edl.ranges
+    assert second.transition_in == "cut" and first.end <= 1.76 and second.start >= 1.92

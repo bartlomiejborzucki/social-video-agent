@@ -152,6 +152,13 @@ Do not split a take into ranges to "add cuts": a cut that removes between
 0.25 s and 1 s mid-speech is where `motion suggest` proposes a change of
 framing, and that is the tool for pace.
 
+A stammer inside a sentence ("wsp- wspólna") sits in such a short pause, so
+two items around it would run on and keep it. Put `"force_cut": true` on the
+item after the stammer: the join is cut whatever the pause, the padding on
+both sides stays under half of it so nothing is heard twice, and
+`"cut_padding": 0.03` sets that padding for this join alone. Two items with
+nothing between them to remove are refused.
+
 A phone often stops the picture a little before the sound. A range that runs
 past the last frame of its recording holds that frame under the rest of the
 words (up to 0.75 s, as `intentional_hold`); further than that, it ends with

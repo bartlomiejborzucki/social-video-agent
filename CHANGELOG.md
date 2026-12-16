@@ -25,6 +25,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   latest render: with and without music, captions as SRT, within
   `--max-size-mb`, named `NAME-REVIEW`, with its own `review-manifest.json`.
   It completes no stage, and Stage 5 refuses its manifest.
+- `force_cut: true` on an `edit-plan.json` item cuts at its join with the item
+  before even when the pause is under the profile's `min_cut_gap`, to remove a
+  stammer mid-sentence; `cut_padding` sets the padding on that join. The
+  padding on either side stays under half the pause, so nothing plays twice.
 - Every render measures the bed in the file, under the voice and under the end
   card, and records it in the render manifest; brand QA reports it against the
   voice and the targets.

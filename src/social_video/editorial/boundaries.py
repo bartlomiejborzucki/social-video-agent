@@ -35,6 +35,8 @@ def snap_range(
     padding: float = 0.08,
     search: float = DEFAULT_SEARCH,
     source_duration: float | None = None,
+    start_padding: float | None = None,
+    end_padding: float | None = None,
 ) -> SnapResult:
     """Move a range's edges onto word boundaries and add breathing room.
 
@@ -42,6 +44,7 @@ def snap_range(
     out-point to the end of the last word at or before it, so a cut never
     clips a syllable. Padding is then added outside those edges, bounded by the
     surrounding silence so the padding cannot pull in a neighbouring word.
+    ``start_padding``/``end_padding`` replace ``padding`` on one edge.
     """
     words = transcript.words
     if not words:
@@ -59,8 +62,12 @@ def snap_range(
             end_reason="snap would have inverted the range",
         )
 
-    padded_start = _pad_start(transcript, new_start, padding)
-    padded_end = _pad_end(transcript, new_end, padding, source_duration)
+    padded_start = _pad_start(
+        transcript, new_start, padding if start_padding is None else start_padding
+    )
+    padded_end = _pad_end(
+        transcript, new_end, padding if end_padding is None else end_padding, source_duration
+    )
     return SnapResult(
         start=padded_start,
         end=padded_end,
