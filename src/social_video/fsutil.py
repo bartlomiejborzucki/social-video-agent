@@ -36,11 +36,47 @@ def atomic_target(target: Path) -> Iterator[Path]:
         partial.unlink(missing_ok=True)
 
 
-def atomic_copy(source: Path, target: Path) -> Path:
-    """Copy ``source`` to ``target``, which never exists half-written."""
-    with atomic_target(target) as partial:
-        shutil.copy2(source, partial)
+def atomic_copy(source: Path, target: Path, *, verify: bool = False) -> Path:
+    """Copy ``source`` to ``target``, which never exists half-written.
+
+    ``verify``: read the published file back and compare it with what was
+    read from ``source``; a mismatch is copied once more, then refused. A
+    destination on another file system (a Windows drive under WSL, a network
+    or cloud-synced folder) is where a copy can come back different, and a
+    delivery should stop there rather than record a hash it will not match.
+    """
+    if not verify:
+        with atomic_target(target) as partial:
+            shutil.copy2(source, partial)
+        return target
+    for attempt in (1, 2):
+        written = _copy_hashing(source, target)
+        if sha256_file(target) == written:
+            return target
+        if attempt == 2:
+            from social_video.errors import SocialVideoError
+
+            raise SocialVideoError(
+                f"{target} reads back different from {source.name} after copying it twice: "
+                "the destination does not keep what is written (a file open in another "
+                "program, a sync or antivirus tool rewriting it, a failing drive). Close it, "
+                "or deliver to another folder."
+            )
     return target
+
+
+def _copy_hashing(source: Path, target: Path) -> str:
+    """Copy through plain reads and writes; the SHA-256 of what was read."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with atomic_target(target) as partial:
+        with source.open("rb") as reader, partial.open("wb") as writer:
+            for chunk in iter(lambda: reader.read(1024 * 1024), b""):
+                digest.update(chunk)
+                writer.write(chunk)
+        shutil.copystat(source, partial)
+    return digest.hexdigest()
 
 
 def atomic_write_bytes(target: Path, data: bytes) -> Path:

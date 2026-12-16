@@ -79,3 +79,30 @@ def test_the_flush_uses_a_handle_windows_will_flush(
         partial.write_text("{}", encoding="utf-8")
 
     assert (tmp_path / "final.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_a_verified_copy_is_read_back_and_copied_again_once_if_it_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import social_video.fsutil as fsutil
+    from social_video.errors import SocialVideoError
+
+    source = tmp_path / "odpowiedz.mp4"
+    source.write_bytes(b"Kasia odpowiada" * 1000)
+    target = tmp_path / "dysk-windows" / "kasia-FINAL.mp4"
+    real = fsutil.sha256_file
+    reads: list[Path] = []
+
+    def flaky(path: Path) -> str:
+        # The destination gives other bytes back the first time it is read.
+        reads.append(path)
+        return "0" * 64 if len(reads) == 1 else real(path)
+
+    monkeypatch.setattr(fsutil, "sha256_file", flaky)
+    atomic_copy(source, target, verify=True)
+    assert target.read_bytes() == source.read_bytes() and len(reads) == 2
+    assert [p.name for p in target.parent.iterdir()] == ["kasia-FINAL.mp4"], "no debris"
+
+    monkeypatch.setattr(fsutil, "sha256_file", lambda path: "0" * 64)
+    with pytest.raises(SocialVideoError, match=r"reads back different .* after copying it twice"):
+        atomic_copy(source, target, verify=True)

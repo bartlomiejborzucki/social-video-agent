@@ -79,7 +79,7 @@ def fit_to_size(path: Path, limit_bytes: int) -> SizeFit:
             after = staged.stat().st_size
             if after <= limit_bytes:
                 error = _sync_error(path, staged, info.video.nominal_frame_rate)
-                atomic_copy(staged, path)
+                atomic_copy(staged, path, verify=True)
                 return SizeFit(limit_bytes, before, after, kbps, error)
             kbps = int(kbps * limit_bytes * FILL / after)
     raise ValidationError(

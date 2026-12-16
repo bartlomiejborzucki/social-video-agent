@@ -65,6 +65,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- `deliver -o` to another file system could end in "delivered file hash
+  mismatch" with nothing to go on. Every copy into the destination is now
+  written with plain reads and writes beside its final name and read back
+  before its hash is recorded (copied once more, then refused with the file
+  named), and the mismatch message gives the size then and now and when the
+  file was last written. The original failure was not reproduced on a WSL
+  Windows drive.
 - A strike over 10 s said only "not 11.60 s". It now gives its length, the
   time before the stroke, until the replacement and after it, how much to take
   off and which anchor to move.

@@ -193,6 +193,14 @@ characters at 1080 px, fewer in wide letters). `motion labels` refuses such a
 title before writing it, `compile` and `motion qa` name it, and the render
 stops on it, so it is found before a render is started.
 
+**"delivered file hash mismatch".** A delivered file is no longer the file
+the manifest recorded; the message gives its size then and now and when it was
+last written. Every copy into the destination is written beside its final name
+and read back before its hash is recorded, so a destination that does not keep
+what is written (a Windows drive under WSL, a synced or network folder, a file
+open in a player) stops the delivery at once, naming the file. Close the file,
+or deliver to another folder, and deliver again.
+
 **The delivered file is too large for the bridge.** `deliver --max-size-mb 30`
 re-encodes only the picture to fit and keeps the audio stream as it was.
 

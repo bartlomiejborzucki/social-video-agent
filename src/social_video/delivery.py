@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from social_video.captions.srt import write_srt, write_vtt
@@ -628,7 +629,16 @@ def validate_delivery_manifest(manifest: DeliveryManifest, *, require_ready: boo
         if not path.is_file():
             raise ValidationError(f"delivered file is missing: {path}")
         if sha256_file(path) != item.sha256:
-            raise ValidationError(f"delivered file hash mismatch: {path}")
+            stat = path.stat()
+            changed = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(
+                timespec="seconds"
+            )
+            raise ValidationError(
+                f"delivered file hash mismatch: {path} is not the file delivered "
+                f"({item.size_bytes} bytes then, {stat.st_size} now, last written {changed} "
+                "UTC). Something rewrote it after delivery (another program, a sync or "
+                "antivirus tool, a second delivery into the same folder); deliver again."
+            )
         if item.qa_report:
             report_path = Path(item.qa_report)
             if not report_path.is_file():
@@ -735,7 +745,8 @@ def _file_item(kind: str, path: Path, format_name: str) -> DeliveryItem:
 
 
 def _copy_atomic(source: Path, target: Path) -> None:
-    atomic_copy(source, target)
+    # Read back: the hash recorded is the one the destination will give later.
+    atomic_copy(source, target, verify=True)
 
 
 def _parse_resolution(value: str) -> tuple[int, int]:

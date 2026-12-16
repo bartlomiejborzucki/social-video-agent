@@ -254,8 +254,10 @@ def test_delivery_manifest_verifies_edl_and_file_hashes(tmp_path: Path) -> None:
     )
     validate_delivery_manifest(manifest)
     video.write_bytes(b"tampered")
-    with pytest.raises(ValidationError, match="hash mismatch"):
+    with pytest.raises(ValidationError, match="hash mismatch") as raised:
         validate_delivery_manifest(manifest)
+    assert "(5 bytes then, 8 now, last written" in str(raised.value)
+    assert "Something rewrote it after delivery" in str(raised.value)
 
 
 def test_a_fresh_project_hears_about_every_missing_file_at_once(tmp_path: Path) -> None:
