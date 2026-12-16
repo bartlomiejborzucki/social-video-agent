@@ -175,3 +175,43 @@ def sync_sfx(
         placed.add(round(at, 2))
     updated = edl.model_copy(update={"sound_effects": [*edl.sound_effects, *added]})
     return EDL.model_validate(updated.model_dump()), added
+
+
+#: How `sync_sfx` begins the reason of each effect it places.
+SYNCED = "Synced to the "
+
+
+def resync_sfx(old: EDL, new: EDL, plan: MotionPlan | None) -> tuple[EDL, int, list[str]]:
+    """Put the effects `motion sfx` placed on a replaced edit back on the new one.
+
+    A recompile changes the output timeline, so the old moments are wrong;
+    the effects are placed again from the motion plan, from the folder and at
+    the level they came from. Effects placed by hand cannot be re-timed and
+    are named instead. Returns the edit, how many were placed, and notes.
+    """
+    synced = [e for e in old.sound_effects if e.reason.startswith(SYNCED)]
+    notes: list[str] = []
+    by_hand = len(old.sound_effects) - len(synced)
+    if by_hand:
+        notes.append(
+            f"{by_hand} sound effect(s) placed by hand in the replaced edl.json were timed on "
+            "its timeline and are not carried; place them again"
+        )
+    if not synced or new.sound_effects:
+        return new, 0, notes
+    folders = {Path(e.path).parent for e in synced}
+    folder = next(iter(folders))
+    if plan is None or len(folders) != 1 or not folder.is_dir():
+        notes.append(
+            f"the replaced edl.json had {len(synced)} effect(s) from `motion sfx`, which could "
+            "not be placed again (no motion plan, or their folder is gone); run `motion sfx` "
+            "again"
+        )
+        return new, 0, notes
+    # The level asked for: an effect's gain less the lift its quiet file got.
+    first = Path(synced[0].path)
+    level = effect_level(first) if first.is_file() else None
+    lift = max(0.0, REFERENCE_DB - level) if level is not None else 0.0
+    gain = synced[0].gain_db - lift if synced[0].gain_db < 6.0 else -10.0
+    updated, added = sync_sfx(new, plan, folder, gain_db=round(max(-60.0, gain), 1))
+    return updated, len(added), notes

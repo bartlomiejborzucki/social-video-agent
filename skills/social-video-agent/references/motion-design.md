@@ -70,9 +70,12 @@ else's video to use as a reference.
    transition, a pop under each graphic, a hit under the hook card, from a
    folder of effects. Without LIBRARY it uses a small built-in CC0 set (whoosh,
    whip, click from `@remotion/sfx`), downloaded once into the cache and checked
-   against pinned hashes. The effects live in `edl.json`: run it after the
-   last `compile --force` (which rebuilds the EDL from the plan, so an end
-   card's new `hold` reaches `end_hold`, and warns that it dropped them).
+   against pinned hashes. The effects live in `edl.json`. `compile --force`
+   rebuilds the EDL from the plan (so an end card's new `hold` reaches
+   `end_hold`) and places the effects of `motion sfx` again on the new
+   timeline, from the same folder and at the same level, and keeps the music
+   bed; an effect placed by hand was timed on the old timeline and is named
+   instead, to place again.
    Each scene of an imported Motion film counts as a graphic, so it may run
    before or after `motion film import`. A file quieter than -14 dBFS over its
    loudest 50 ms (the built-in click is about -21) is raised to that level,

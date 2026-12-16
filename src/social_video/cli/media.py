@@ -359,6 +359,29 @@ def _with_bed(edl, bed, workspace):
     return edl
 
 
+def _with_effects(edl, old, workspace):
+    """The compiled edit with `motion sfx`'s effects placed again on its new timeline."""
+    if old is None or not old.sound_effects:
+        return edl, []
+    from social_video.motion.sfx import resync_sfx
+    from social_video.schemas.base import load_artifact, save_artifact
+    from social_video.schemas.motion import MotionPlan
+
+    plan = (
+        load_artifact(MotionPlan, workspace.motion_plan)
+        if workspace.motion_plan.is_file()
+        else None
+    )
+    edl, placed, notes = resync_sfx(old, edl, plan)
+    if placed:
+        save_artifact(edl, workspace.edl)
+        notes = [
+            f"{placed} sound effect(s) from `motion sfx` placed again on the new timeline",
+            *notes,
+        ]
+    return edl, notes
+
+
 @app.command("compile")
 def compile_edl(
     source: Path | None = typer.Argument(
@@ -441,19 +464,18 @@ def compile_edl(
                 f"{ws.edl} already exists and may hold hand-made decisions; "
                 "pass --force to rebuild it from the plan"
             )
-        replaced = 0
         fixes = []
         bed = None
+        old = None
         if ws.edl.is_file():
             try:
                 old = load_artifact(EDL, ws.edl)
-                replaced = len(old.sound_effects)
                 bed = old.audio_bed
                 if old.captions and Path(old.captions).with_suffix(".json").is_file():
                     track = load_artifact(CaptionTrack, Path(old.captions).with_suffix(".json"))
                     fixes = track.fixes
             except Exception:  # an unreadable EDL is being replaced anyway
-                replaced = 0
+                pass
         try:
             mode = ReframeMode(reframe) if reframe else None
         except ValueError:
@@ -474,7 +496,8 @@ def compile_edl(
                 _print_anchoring(
                     anchor_workspace_reactions(ws, edl), workspace_word_anchors(ws, edl)
                 )
-            return _with_bed(edl, bed, ws), None, replaced, [], []
+            edl, notes = _with_effects(_with_bed(edl, bed, ws), old, ws)
+            return edl, None, [], notes
         transcript, others = compile_transcripts(plan, ws, source, options=options, backend=backend)
         edges = speech_edges(ws, [transcript, *others.values()]) if acoustic_edges else None
         fitted: list[str] = []
@@ -496,9 +519,10 @@ def compile_edl(
             for problem in workspace_label_problems(ws, edl)
         ]
         lost = [f for f in fixes if f not in carried]
-        return _with_bed(edl, bed, ws), edges, replaced, lost, fitted
+        edl, notes = _with_effects(_with_bed(edl, bed, ws), old, ws)
+        return edl, edges, lost, fitted + notes
 
-    edl, edges, replaced, lost, fitted = _guard(run)
+    edl, edges, lost, fitted = _guard(run)
     shifts = [shift.describe() for shift in edges.shifts] if edges else []
     warnings = [*(edges.warnings if edges else []), *fitted]
     if edl.audio_bed is not None:
@@ -512,11 +536,6 @@ def compile_edl(
                 f"the edit is now {edl.total_duration:.2f}s; set a longer one with "
                 f"`audio bed FILE -w {ws.root}`, or take it out with `audio bed --remove`"
             )
-    if replaced and not edl.sound_effects:
-        warnings.append(
-            f"the replaced edl.json had {replaced} sound effect(s), which the plan does not "
-            f"carry; run `motion sfx -w {ws.root}` again"
-        )
     warnings += [
         f"captions fix {f.old!r} -> {f.new!r} (at {f.at:.2f}s) is not in the rebuilt "
         "captions; run it again with `captions fix`"

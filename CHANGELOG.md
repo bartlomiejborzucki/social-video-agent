@@ -65,6 +65,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Fixed
 
+- `compile --force` dropped the sound effects of `motion sfx` and only warned.
+  It now places them again on the rebuilt timeline, from the same folder and
+  at the same level (the music bed was already kept); effects placed by hand
+  are named, since their times belonged to the old timeline.
 - `motion qa` measured faces on the preview's base even after a final render.
   It now takes the latest render, final or preview, and that render's own
   base when a compositor drew over one (`--video` still overrides);

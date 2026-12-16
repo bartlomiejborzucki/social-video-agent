@@ -350,7 +350,7 @@ def test_a_voice_longer_than_the_slowed_picture_says_which_speed_fits() -> None:
 
 
 @requires_ffmpeg
-def test_a_forced_compile_says_it_dropped_the_sound_effects(tmp_path: Path) -> None:
+def test_a_forced_compile_names_the_effects_placed_by_hand(tmp_path: Path) -> None:
     ws, _ = _voice_only_workspace(tmp_path)
     args = ["compile", "-w", str(ws.root), "--no-captions", "--word-edges"]
     assert CliRunner().invoke(app, args).exit_code == 0
@@ -361,7 +361,9 @@ def test_a_forced_compile_says_it_dropped_the_sound_effects(tmp_path: Path) -> N
     result = CliRunner().invoke(app, [*args, "--force"])
 
     assert result.exit_code == 0, result.output
-    assert "had 1 sound effect(s)" in " ".join(result.output.split())
+    out = " ".join(result.output.split())
+    assert "1 sound effect(s) placed by hand in the replaced edl.json" in out
+    assert load_artifact(EDL, ws.edl).sound_effects == [], "its time was the old timeline's"
 
 
 @requires_ffmpeg
