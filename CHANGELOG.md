@@ -17,6 +17,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
   beside it: the same picture, encoded once, with the speech normalised on its
   own and no bed (`render --no-music-variant` skips it). Delivery copies that
   file instead of rendering the edit a second time.
+- `workflow approve -w WS --by NAME --note "..."`: a person's approval of the
+  edit, written to `qa-editorial.json` with who, when, the note and the
+  SHA-256 of the video they watched. It is not an MCP tool: an agent does not
+  approve its own edit.
+- `deliver --review-copy`: the set a person watches before approving, from the
+  latest render: with and without music, captions as SRT, within
+  `--max-size-mb`, named `NAME-REVIEW`, with its own `review-manifest.json`.
+  It completes no stage, and Stage 5 refuses its manifest.
 - Every render measures the bed in the file, under the voice and under the end
   card, and records it in the render manifest; brand QA reports it against the
   voice and the targets.

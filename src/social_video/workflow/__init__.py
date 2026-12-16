@@ -2,6 +2,7 @@
 
 from social_video.workflow.service import (
     advance_workflow,
+    approve_edit,
     create_workflow,
     load_workflow,
     set_renderer,
@@ -10,6 +11,7 @@ from social_video.workflow.service import (
 
 __all__ = [
     "advance_workflow",
+    "approve_edit",
     "create_workflow",
     "load_workflow",
     "set_renderer",

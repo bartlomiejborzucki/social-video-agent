@@ -417,3 +417,57 @@ def test_status_commands_quote_only_paths_that_need_it() -> None:
 
     assert _arg(r"C:\Users\user\Temp\edit") == r"C:\Users\user\Temp\edit"
     assert _arg("/mnt/c/Projekty/rolka z placu/edit") == '"/mnt/c/Projekty/rolka z placu/edit"'
+
+
+def test_a_person_approves_the_edit_by_name_and_stage_3_then_completes(tmp_path: Path) -> None:
+    import os
+
+    from typer.testing import CliRunner
+
+    from social_video.cli import app
+    from social_video.schemas.base import load_artifact
+    from social_video.schemas.editorial_qa import EditorialFix
+
+    _, _, workspace, _ = _setup(tmp_path)
+    _write_stage_1(workspace)
+    advance_workflow(workspace, WorkflowStage.EDITORIAL_PLAN)
+    _write_stage_2(workspace)
+    advance_workflow(workspace, WorkflowStage.EXECUTION)
+    save_artifact(QAReport(output="preview.mp4"), workspace.motion_qa)
+    preview = workspace.previews / "preview.mp4"
+
+    def approve(*extra: str):
+        return CliRunner().invoke(app, ["workflow", "approve", "-w", str(workspace.root),
+                                        "--by", "Kasia", *extra])  # fmt: skip
+
+    asked = EditorialQA(status=EditorialQAStatus.CHANGES_REQUESTED,
+                        fixes=[EditorialFix(path="ranges[0].end", value=0.9)])  # fmt: skip
+    save_artifact(asked, workspace.editorial_qa)
+    os.utime(preview, (1, 1))
+    refused = approve()
+    assert refused.exit_code != 0 and "requests changes" in " ".join(refused.output.split())
+
+    os.utime(preview, None)
+    done = approve("--note", "Dobre tempo, zostawiamy.")
+    assert done.exit_code == 0, done.output
+    review = load_artifact(EditorialQA, workspace.editorial_qa)
+    assert review.status is EditorialQAStatus.APPROVED
+    assert review.approved_by == "Kasia" and review.approved_at
+    assert review.note == "Dobre tempo, zostawiamy."
+    assert review.reviewed_video == str(preview.resolve())
+    assert review.reviewed_video_sha256 == hashlib.sha256(b"preview").hexdigest()
+    # The approval does not move the workflow; completing Stage 3 does.
+    assert load_workflow(workspace).current_stage is WorkflowStage.EDITORIAL_REVIEW
+    assert advance_workflow(workspace, WorkflowStage.EDITORIAL_REVIEW).current_stage is (
+        WorkflowStage.FINALIZATION
+    )
+    late = approve()
+    assert late.exit_code != 0 and "belongs to Stage 3" in " ".join(late.output.split())
+
+
+def test_an_approval_needs_a_name(tmp_path: Path) -> None:
+    from social_video.workflow import approve_edit
+
+    workspace = Workspace.at(tmp_path / "edit").ensure()
+    with pytest.raises(ValidationError, match="--by names the person"):
+        approve_edit(workspace, by="  ")

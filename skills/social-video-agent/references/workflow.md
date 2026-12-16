@@ -270,6 +270,27 @@ Always write exactly one validated `qa-editorial.json` contract:
 
 or concrete `changes_requested` fixes. Do not render final video.
 
+**A person's approval.** When the user (or whoever they name) is the one who
+approves, record it with their name and words; an agent never approves its own
+edit on its own judgment:
+
+```bash
+social-video-agent deliver WORKSPACE --review-copy -o DESTINATION --max-size-mb 30
+social-video-agent workflow approve -w WORKSPACE --by "Kasia" --note "Dobre tempo."
+social-video-agent workflow complete 3 -w WORKSPACE
+```
+
+`--review-copy` makes the set to watch from the latest render (the final if
+there is one, else the preview): `NAME-REVIEW.mp4`, `NAME-REVIEW-no-music.mp4`
+with a bed, `captions.srt`, each within `--max-size-mb`, and
+`review-manifest.json`. It needs no approval and completes no stage, and Stage
+5 refuses its manifest. `workflow approve` writes `qa-editorial.json` as
+approved with `approved_by`, `approved_at`, the note and the SHA-256 of the
+video watched (the latest render, or `--video`). It refuses outside Stage 3,
+and over a `changes_requested` review that the render it names predates. It
+moves nothing; `workflow complete 3` does. It is not an MCP tool for the same
+reason the licence declarations are not.
+
 ## Stage 4 — corrections and finalization
 
 Recommended tier: `execution_balanced`.

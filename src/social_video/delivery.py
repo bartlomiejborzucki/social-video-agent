@@ -31,6 +31,8 @@ from social_video.workspace.layout import Workspace
 #: The word every delivered video carries, so the finished file is the one
 #: that says so among drafts and previews in a folder.
 FINAL = "FINAL"
+#: The word on a review copy instead: a set to watch and comment on, not to post.
+REVIEW = "REVIEW"
 #: The EDL's name when nobody gave it one.
 UNNAMED_EDL = "main"
 
@@ -53,9 +55,9 @@ def delivery_name(edl, sources, override: str | None = None) -> str:
     return name or "video"
 
 
-def final_name(name: str, variant: str = "") -> str:
-    """``NAME-FINAL.mp4``, or ``NAME-FINAL-<variant>.mp4``."""
-    return f"{name}-{FINAL}{'-' + variant if variant else ''}.mp4"
+def final_name(name: str, variant: str = "", label: str = FINAL) -> str:
+    """``NAME-FINAL.mp4``, or ``NAME-FINAL-<variant>.mp4`` (``REVIEW`` for a review copy)."""
+    return f"{name}-{label}{'-' + variant if variant else ''}.mp4"
 
 
 def deliver_workspace(
@@ -78,6 +80,7 @@ def deliver_workspace(
     hook_variants: bool = False,
     name: str | None = None,
     music_variants: bool = True,
+    review_copy: bool = False,
 ) -> DeliveryManifest:
     """Write the delivery's files and its verified manifest.
 
@@ -85,6 +88,11 @@ def deliver_workspace(
     has a music bed and ``music_variants`` is on, the captioned video is
     delivered twice: as approved, and without the bed, for a platform where
     the sound is added in the app.
+
+    ``review_copy``: the same set from the latest render (the final if there
+    is one, else the preview), named ``NAME-REVIEW...``, for a person to
+    watch before approving. It needs no approval, completes nothing, and its
+    manifest (``review-manifest.json``) never satisfies Stage 5.
     """
     manifest, edl = load_workspace_artifacts(workspace)
     name = delivery_name(edl, manifest, name)
@@ -103,8 +111,15 @@ def deliver_workspace(
     if not allow_temporary and (destination == Path("/tmp") or Path("/tmp") in destination.parents):
         raise ValidationError("Stage 5 destination must be durable and cannot be under /tmp")
     destination.mkdir(parents=True, exist_ok=True)
-    main = destination / final_name(name)
+    label = REVIEW if review_copy else FINAL
+    main = destination / final_name(name, label=label)
     clean = destination / final_name(name, "no-captions")
+    if review_copy:
+        _refuse_review_variants(
+            no_captions=no_captions, cover=cover, publish=publish, resolutions=resolutions,
+            languages=languages, hook_variants=hook_variants,
+        )  # fmt: skip
+    approved_video = _review_source(workspace) if review_copy else workspace.final / "final.mp4"
     if not any(
         (
             with_captions, no_captions, srt, vtt, poster, cover, publish, resolutions, languages,
@@ -131,10 +146,10 @@ def deliver_workspace(
         load_artifact(MotionPlan, workspace.motion_plan) if renderer is Renderer.REMOTION else None
     )
     attestation = workflow.remotion_license_attestation if workflow else None
-    keep_audio, keep_picture = _approved_switches(workspace)
+    keep_audio, keep_picture = _approved_switches(workspace, approved_video.stem)
 
     if with_captions:
-        source = workspace.final / "final.mp4"
+        source = approved_video
         if not source.is_file():
             raise ValidationError(f"approved final with captions does not exist: {source}")
         _copy_atomic(source, main)
@@ -142,10 +157,10 @@ def deliver_workspace(
         if edl.audio_bed is not None and music_variants:
             # The same edit without its bed: where the sound is chosen in the
             # app, a bed mixed in would play under it.
-            target = destination / final_name(name, "no-music")
+            target = destination / final_name(name, "no-music", label=label)
             quiet_edl = edl.model_copy(deep=True)
             quiet_edl.audio_bed = None
-            rendered_quiet = _rendered_without_music(workspace)
+            rendered_quiet = _rendered_without_music(workspace, source.stem)
             if rendered_quiet is not None:
                 # Written by the same render as the approved final: the same
                 # picture, so it is copied rather than rendered again.
@@ -155,7 +170,7 @@ def deliver_workspace(
                     quiet_edl,
                     manifest,
                     workspace,
-                    quality="final",
+                    quality="final" if source.parent == workspace.final else "preview",
                     captions=_caption_path,
                     output=target,
                     renderer=renderer,
@@ -299,6 +314,8 @@ def deliver_workspace(
     if before != after:
         raise ValidationError("Stage 5 changed edl.json; delivery was aborted")
     cover_item = next((item for item in items if item.kind == "cover"), None)
+    if review_copy:
+        return _review_manifest(workspace, destination, before, after, items, edl, main, opening)
     result = DeliveryManifest(
         workspace=str(workspace.root),
         destination=str(destination),
@@ -387,7 +404,58 @@ def _hook_variant_items(
     return items
 
 
-def _rendered_without_music(workspace: Workspace) -> Path | None:
+def _review_source(workspace: Workspace) -> Path:
+    """What a review copy is made from: the final render if there is one, else the preview."""
+    for video in (workspace.final / "final.mp4", workspace.previews / "preview.mp4"):
+        if video.is_file():
+            return video
+    raise ValidationError(
+        f"no render to make a review copy from in {workspace.root}; render a preview first"
+    )
+
+
+def _refuse_review_variants(**asked: object) -> None:
+    """A review copy is the edit as rendered: nothing that is made only after approval."""
+    refused = [f"--{key.replace('_', '-')}" for key, value in asked.items() if value]
+    if refused:
+        raise ValidationError(
+            "a review copy carries the rendered edit, its copy without music and its "
+            f"captions; {', '.join(refused)} come after approval, in the real delivery"
+        )
+
+
+def _review_manifest(
+    workspace: Workspace,
+    destination: Path,
+    before: str,
+    after: str,
+    items: list[DeliveryItem],
+    edl,
+    main: Path,
+    opening: dict,
+) -> DeliveryManifest:
+    """The review copy's manifest: in the destination only, marked, never Stage 5's."""
+    result = DeliveryManifest(
+        workspace=str(workspace.root),
+        destination=str(destination),
+        edl_path=str(workspace.edl),
+        edl_sha256_before=before,
+        edl_sha256_after=after,
+        items=items,
+        review_copy=True,
+        posting_notes=[
+            "A review copy: watch it, then approve the edit (`workflow approve`) or ask for "
+            "changes. Do not post it; the delivery after approval is named -FINAL.",
+            *posting_notes(items, main, has_bed=edl.audio_bed is not None),
+        ],
+        **opening,
+    )
+    save_artifact(result, destination / "review-manifest.json")
+    validate_delivery_manifest(result, require_ready=False)
+    return result
+
+
+def _rendered_without_music(workspace: Workspace, stem: str = "final") -> Path | None:
     """The approved final's own copy without its bed, if that render wrote one.
 
     Trusted only while it is the file the render recorded: a later render
@@ -395,7 +463,7 @@ def _rendered_without_music(workspace: Workspace) -> Path | None:
     """
     from social_video.schemas.qa import RenderManifest
 
-    path = workspace.renders / "final.manifest.json"
+    path = workspace.renders / f"{stem}.manifest.json"
     if not path.is_file():
         return None
     try:
@@ -410,7 +478,7 @@ def _rendered_without_music(workspace: Workspace) -> Path | None:
     return quiet
 
 
-def _approved_switches(workspace: Workspace) -> tuple[bool, bool]:
+def _approved_switches(workspace: Workspace, stem: str = "final") -> tuple[bool, bool]:
     """Whether the approved final had its voice cleaned and its picture corrected.
 
     Variants are rendered the same way: a final rendered with
@@ -420,7 +488,7 @@ def _approved_switches(workspace: Workspace) -> tuple[bool, bool]:
     """
     from social_video.schemas.qa import RenderManifest
 
-    path = workspace.renders / "final.manifest.json"
+    path = workspace.renders / f"{stem}.manifest.json"
     if not path.is_file():
         return True, True
     try:

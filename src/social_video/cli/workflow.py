@@ -284,6 +284,46 @@ def workflow_complete(
     _print_workflow(workflow_status(state, language=language), as_json=as_json)
 
 
+@workflow_app.command("approve")
+def workflow_approve(
+    workspace_arg: Path | None = typer.Argument(
+        None, metavar="[WORKSPACE]", help="Edit workspace; the same as -w."
+    ),
+    workspace_dir: Path = typer.Option(Path(), "--workspace", "-w"),
+    by: str = typer.Option(..., "--by", help="The name of the person who approves the edit."),
+    note: str = typer.Option("", "--note", help="What they said, in their words."),
+    video: Path | None = typer.Option(
+        None, "--video", help="The file they watched. Default: the latest render."
+    ),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Record a person's approval of the edit as Stage 3's editorial QA.
+
+    For a person to run, or an agent only on that person's explicit word: an
+    agent never approves its own edit. Writes qa-editorial.json with who, when,
+    the note and the watched file's SHA-256; `workflow complete 3` then moves on.
+    """
+    from social_video.paths import normalize_user_path
+    from social_video.workflow import approve_edit
+    from social_video.workspace.layout import Workspace
+
+    workspace = Workspace.at(workspace_arg or workspace_dir)
+    watched = _guard(lambda: normalize_user_path(video, must_exist=True)) if video else None
+    review = _guard(lambda: approve_edit(workspace, by=by, note=note, video=watched))
+    if as_json:
+        console.print_json(review.model_dump_json())
+        return
+    console.print(
+        f"[green]approved[/green] by {escape(review.approved_by or '')} at "
+        f"{review.approved_at}: {escape(Path(review.reviewed_video or '').name)}",
+        soft_wrap=True,
+    )
+    console.print(f"[green]written[/green] {workspace.editorial_qa}", soft_wrap=True)
+    console.print(
+        f"next: social-video-agent workflow complete 3 -w {workspace.root}", soft_wrap=True
+    )
+
+
 @workflow_app.command("renderer")
 def workflow_renderer(
     renderer: str = typer.Argument(..., help="remotion or ffmpeg."),

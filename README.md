@@ -299,6 +299,11 @@ social-video-agent workflow status edit --language pl
 social-video-agent workflow complete 1 --workspace edit --language pl
 ```
 
+Stage 3 can end in a person's approval rather than the agent's:
+`deliver edit --review-copy -o DIR` writes a `NAME-REVIEW` set to watch (with
+and without music, SRT, `--max-size-mb`), and `workflow approve -w edit --by
+NAME --note "..."` records who approved it, when, and which file they watched.
+
 ### Project context and the brand contract
 
 The agent starts from the project, not from generic defaults. A bounded

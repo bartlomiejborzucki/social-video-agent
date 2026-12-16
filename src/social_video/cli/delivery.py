@@ -272,6 +272,13 @@ def deliver(
         help="With a music bed in the edit, also deliver NAME-FINAL-no-music.mp4 for a "
         "platform where the sound is added in the app. --one-audio delivers the bed only.",
     ),
+    review_copy: bool = typer.Option(
+        False,
+        "--review-copy",
+        help="A set for a person to watch before approving: the latest render with and "
+        "without music, captions as SRT, within --max-size-mb, named NAME-REVIEW. "
+        "Completes no stage.",
+    ),
     description_template: bool = typer.Option(
         False,
         "--description-template",
@@ -299,6 +306,10 @@ def deliver(
             return
 
     destination = _guard(lambda: normalize_user_path(output)) if output else None
+    if review_copy and not any((with_captions, srt, vtt, poster)):
+        # The whole set unless the review asks for parts of it.
+        with_captions = True
+        srt = _has_caption_data(Workspace.at(workspace_dir))
     manifest = _guard(
         lambda: deliver_workspace(
             Workspace.at(workspace_dir),
@@ -318,16 +329,20 @@ def deliver(
             hook_variants=hook_variants,
             name=name,
             music_variants=music_variants,
+            review_copy=review_copy,
         )
     )
     if as_json:
         console.print_json(manifest.to_json())
     else:
-        console.print(f"[green]delivered[/green] {manifest.destination}")
+        what = "review copy" if manifest.review_copy else "delivered"
+        console.print(f"[green]{what}[/green] {manifest.destination}")
         for item in manifest.items:
             if item.kind == "video":
                 console.print(f"  {Path(item.path).name}", soft_wrap=True)
-        manifest_path = Path(manifest.destination) / "delivery-manifest.json"
+        manifest_path = Path(manifest.destination) / (
+            "review-manifest.json" if manifest.review_copy else "delivery-manifest.json"
+        )
         console.print(f"[green]manifest[/green] {manifest_path}")
         for note in manifest.posting_notes:
             console.print(f"[cyan]posting[/cyan] {note}", soft_wrap=True)
@@ -430,3 +445,16 @@ def export_timeline(
         console.print("\n[bold]Not in the timeline[/bold]")
         for note in timeline.notes:
             console.print(f"  - {escape(note)}")
+
+
+def _has_caption_data(workspace) -> bool:
+    """Whether the edit has the caption data an SRT is written from."""
+    from social_video.schemas.base import load_artifact
+    from social_video.schemas.edl import EDL
+
+    if not workspace.edl.is_file():
+        return False
+    edl = load_artifact(EDL, workspace.edl)
+    if not edl.captions:
+        return False
+    return Path(edl.captions).with_suffix(".json").is_file()

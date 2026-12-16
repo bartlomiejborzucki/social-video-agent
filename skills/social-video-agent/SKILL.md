@@ -297,3 +297,5 @@ words on screen; it never decorates silence. Technical
 success is not editorial approval: Stage 3 must inspect the opening sheet, hook,
 story, cut boundaries, final ten seconds, dense final-five-second sheet, last
 frame, and motion/audio ending, then always write valid `qa-editorial.json`.
+When a person approves, record it as theirs (`workflow approve --by NAME`,
+after a `deliver --review-copy` to watch); never approve your own edit.

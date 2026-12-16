@@ -419,7 +419,10 @@ TOOLS: tuple[Tool, ...] = (
                 description="What the videos are called before -FINAL (NAME-FINAL.mp4)."),
           Param("music_variants", kind="boolean", negative="--one-audio",
                 description="With a music bed, also deliver NAME-FINAL-no-music.mp4 "
-                "(default true)."))),
+                "(default true)."),
+          Param("review_copy", kind="boolean", flag="--review-copy",
+                description="A NAME-REVIEW set from the latest render for a person to watch "
+                "before approving; completes no stage."))),
     Tool("export_timeline", ("export",), "Write the cut as an NLE timeline.",
          (_ws(flag=None), Param("format", flag="--format"), Param("output", flag="--output"))),
     Tool("platforms", ("platforms",), "Publishing destinations and their reserved zones."),
@@ -438,6 +441,8 @@ NOT_TOOLS: dict[tuple[str, ...], str] = {
     ("remotion-license", "attest"): "declaring the Remotion licence is the user's own act",
     ("remotion-license", "refresh"): "re-confirming the Remotion licence is the user's own act",
     ("remotion-license", "revoke"): "withdrawing the Remotion licence is the user's own act",
+    ("workflow", "approve"): "approving the edit is a person's act; an agent never approves "
+    "its own work",
     ("fetch",): "a download needs the user's statement of their right to edit the recording",
     ("image", "plate"): "a cloud image call needs the user's consent",
     ("image", "register"): "registering an image as usable is the user's statement about it",

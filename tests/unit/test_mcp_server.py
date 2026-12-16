@@ -128,6 +128,7 @@ def test_the_users_own_acts_are_not_tools() -> None:
         ("fetch",),
         ("image", "plate"),
         ("image", "register"),
+        ("workflow", "approve"),
     ):
         assert forbidden not in commands
     assert "allow_brand_upload" not in params

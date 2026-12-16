@@ -34,6 +34,9 @@ class DeliveryItem(Artifact):
 
 class DeliveryManifest(Artifact):
     delivery_version: int = 1
+    #: A set made for a person to review before approval (`deliver
+    #: --review-copy`): named -REVIEW, and never accepted as Stage 5.
+    review_copy: bool = False
     workspace: str
     destination: str
     edl_path: str

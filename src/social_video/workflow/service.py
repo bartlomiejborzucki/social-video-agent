@@ -19,7 +19,7 @@ from social_video.project_context import discover_project_context, resolve_proje
 from social_video.remotion_license import resolve_attestation
 from social_video.schemas.base import load_artifact, save_artifact
 from social_video.schemas.delivery import DeliveryManifest
-from social_video.schemas.editorial_qa import EditorialQA
+from social_video.schemas.editorial_qa import EditorialQA, EditorialQAStatus
 from social_video.schemas.edl import EDL
 from social_video.schemas.motion import MotionPlan
 from social_video.schemas.plan import EditPlan
@@ -239,6 +239,66 @@ def set_renderer(
     return state
 
 
+def approve_edit(
+    workspace: Workspace, *, by: str, note: str = "", video: Path | None = None
+) -> EditorialQA:
+    """Record a person's approval of the edit as Stage 3's editorial QA.
+
+    The approval names who gave it, when, and the video they watched (the
+    latest render unless one is named). It does not complete Stage 3:
+    `workflow complete 3` still validates the stage, so an approval can be
+    recorded and read before anything moves on.
+    """
+    from social_video.fsutil import sha256_file, utc_timestamp
+    from social_video.schemas.base import save_artifact
+
+    person = " ".join(by.split())
+    if not person:
+        raise ValidationError("--by names the person who approved the edit")
+    if workspace.workflow_state.is_file():
+        state = load_workflow(workspace)
+        if state.current_stage is not WorkflowStage.EDITORIAL_REVIEW:
+            raise ValidationError(
+                f"the workflow is at {state.current_stage.value}, not editorial_review; an "
+                "approval belongs to Stage 3"
+            )
+    watched = video or latest_render(workspace)
+    if watched is None or not watched.is_file():
+        raise ValidationError(
+            f"no rendered video in {workspace.root} to approve; render a preview first"
+        )
+    if workspace.editorial_qa.is_file():
+        earlier = load_artifact(EditorialQA, workspace.editorial_qa)
+        requested = earlier.status is EditorialQAStatus.CHANGES_REQUESTED
+        if requested and watched.stat().st_mtime <= workspace.editorial_qa.stat().st_mtime:
+            raise ValidationError(
+                f"{workspace.editorial_qa} requests changes and {watched.name} was rendered "
+                "before them; apply them (`apply-editorial-qa`), render and review again"
+            )
+    review = EditorialQA(
+        status=EditorialQAStatus.APPROVED,
+        approved_by=person,
+        approved_at=utc_timestamp(),
+        note=note.strip(),
+        reviewed_video=str(watched.resolve()),
+        reviewed_video_sha256=sha256_file(watched),
+    )
+    save_artifact(review, workspace.editorial_qa)
+    return review
+
+
+def latest_render(workspace: Workspace) -> Path | None:
+    """The most recent final or preview render in the workspace, not a no-music copy."""
+    candidates = [
+        video
+        for folder in (workspace.final, workspace.previews)
+        if folder.is_dir()
+        for video in folder.glob("*.mp4")
+        if not video.stem.endswith("-no-music")
+    ]
+    return max(candidates, key=lambda video: video.stat().st_mtime, default=None)
+
+
 def workflow_status(state: WorkflowState, *, language: str = "en") -> dict[str, Any]:
     missing = _missing_for_stage(state, state.current_stage)
     prompt = _next_prompt(state.current_stage, language)
@@ -373,6 +433,10 @@ def _validate_stage_artifacts(state: WorkflowState, stage: WorkflowStage) -> Non
                 raise ValidationError("legacy delivery manifest root must be an object")
         else:
             manifest = load_artifact(DeliveryManifest, state.delivery_manifest_path)
+            if manifest.review_copy:
+                raise ValidationError(
+                    "cannot complete Stage 5 with a review copy; deliver the approved edit"
+                )
             validate_delivery_manifest(manifest)
 
 
