@@ -178,7 +178,10 @@ speech is measured on its own -- through the gain and limiter the mix is about
 to get, since a recording with hot peaks loses level to the limiter and a soft
 one does not -- and moved toward the level they share, weighted by how long
 each is heard, by 6 dB at most. Moves under 0.5 dB are not made; one recording
-alone is not touched.
+alone is not touched. When the recordings are further apart than that -- a
+question recorded across the room -- raise the ceiling in the config:
+`speech_level_max_gain_db: 10` (0-15). A larger lift also lifts that
+recording's noise; check it by ear.
 
 The gains are applied at render and recorded in the manifest
 (`audio_cleanup_applied.levels`); the EDL is not changed, and `audio_gain_db`

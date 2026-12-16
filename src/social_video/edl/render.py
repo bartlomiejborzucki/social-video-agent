@@ -31,7 +31,13 @@ from social_video.edl.bed import (
     normaliser_gain,
 )
 from social_video.edl.bed import evidence as bed_evidence
-from social_video.edl.levels import MIN_SPEECH_S, NO_LEVELS, SpeechLevels, plan_levels
+from social_video.edl.levels import (
+    MAX_LEVEL_GAIN_DB,
+    MIN_SPEECH_S,
+    NO_LEVELS,
+    SpeechLevels,
+    plan_levels,
+)
 from social_video.edl.loudness import is_limited_gain, loudnorm_filter, measure_loudness
 from social_video.edl.picture import (
     NO_CORRECTION,
@@ -752,6 +758,7 @@ def render_edl(
     quality: Quality = FINAL,
     caption_file: Path | None = None,
     audio_cleanup_policy: str = "none",
+    level_max_gain_db: float = MAX_LEVEL_GAIN_DB,
     caption_fonts_dir: Path | None = None,
     shakes: list[ShakeWindow] | None = None,
     voice_reference: EDL | None = None,
@@ -818,7 +825,9 @@ def render_edl(
         )
     # Each recording's speech at one level, before the mix is normalised as a
     # whole. Applied to this render's copy of the edit; the EDL stays as written.
-    levels = _plan_levels(edl, render_ranges, inputs, policy=audio_cleanup_policy)
+    levels = _plan_levels(
+        edl, render_ranges, inputs, policy=audio_cleanup_policy, max_gain_db=level_max_gain_db
+    )
     edl = levels.applied_to(edl)
     hold = hold_frames / rate
     bed_levels = _plan_bed(edl, render_ranges, inputs, mix, cleanup, hold)
@@ -1343,7 +1352,12 @@ def _plan_voice_cleanup(
 
 
 def _plan_levels(
-    edl: EDL, render_ranges: list[RenderRange], inputs: list[str], *, policy: str
+    edl: EDL,
+    render_ranges: list[RenderRange],
+    inputs: list[str],
+    *,
+    policy: str,
+    max_gain_db: float = MAX_LEVEL_GAIN_DB,
 ) -> SpeechLevels:
     """Measure each recording's speech on its own and decide its gain.
 
@@ -1385,7 +1399,7 @@ def _plan_levels(
         if loudness is None or loudness.is_silent:
             continue
         measured[name], seconds[name] = loudness.input_i, length
-    plan = plan_levels(measured, seconds)
+    plan = plan_levels(measured, seconds, max_gain_db=max_gain_db)
     if plan.changed:
         log.info("%s", plan.reason())
     return plan

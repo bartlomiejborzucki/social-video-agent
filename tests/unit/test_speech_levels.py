@@ -61,3 +61,24 @@ def test_the_gain_is_carried_by_a_copy_of_the_edit_not_the_edit() -> None:
     assert levelled.ranges[0].audio_gain_db == pytest.approx(plan.gains["gosc"])
     assert levelled.ranges[1].audio_gain_db == pytest.approx(1.0 + plan.gains["prowadzacy"])
     assert NO_LEVELS.applied_to(edl) is edl
+
+
+def test_the_project_sets_how_far_a_recording_may_move(tmp_path) -> None:
+    from social_video.project_config import compile_brand_contract
+    from social_video.schemas.config import ProjectVideoConfig
+
+    # Ania's question was recorded 16 LU under Kasia's answer.
+    measured, seconds = {"pytanie": -32.0, "odpowiedz": -16.0}, {"pytanie": 5.0, "odpowiedz": 5.0}
+    default = plan_levels(measured, seconds)
+    wider = plan_levels(measured, seconds, max_gain_db=10.0)
+
+    assert default.gains == {"pytanie": 6.0, "odpowiedz": -6.0}
+    assert wider.gains == {"pytanie": 8.0, "odpowiedz": -8.0}
+    assert wider.evidence()["max_gain_db"] == 10.0 and wider.spread_after == 0.0
+    assert ProjectVideoConfig().speech_level_max_gain_db == 6.0
+    config = tmp_path / "social-video.yaml"
+    config.write_text("schema_version: 1\nspeech_level_max_gain_db: 10\n", encoding="utf-8")
+    assert compile_brand_contract(config, None).speech_level_max_gain_db == 10.0
+    config.write_text("schema_version: 1\nspeech_level_max_gain_db: 20\n", encoding="utf-8")
+    with pytest.raises(Exception, match="less than or equal to 15"):
+        compile_brand_contract(config, None)

@@ -251,6 +251,10 @@ class ProjectVideoConfig(BaseModel):
     #: audio exactly as recorded; `required` fails an edit it cannot measure.
     #: Every render reports what it changed and how to turn it off.
     audio_cleanup_policy: Literal["none", "measured", "required"] = "measured"
+    #: With the voice cleanup on, the most each recording's speech is moved
+    #: toward the level the recordings share, either way (dB). Raise it for a
+    #: question recorded far quieter than its answer.
+    speech_level_max_gain_db: float = Field(default=6.0, ge=0.0, le=15.0)
     #: Picture correction, on the same terms as the voice: `measured` lifts a
     #: dark recording, restores contrast, sharpens an enlarged one and lightly
     #: denoises a heavily compressed one, each only when measured and each
@@ -468,6 +472,8 @@ class BrandContract(Artifact):
     #: Compiled from the project config. `measured` cleans only what this
     #: recording measures as broken; `none` renders the audio as recorded.
     audio_cleanup_policy: Literal["none", "measured", "required"] = "measured"
+    #: Compiled from the project config: the levelling's ceiling between recordings.
+    speech_level_max_gain_db: float = Field(default=6.0, ge=0.0, le=15.0)
     #: Compiled from the project config. `measured` corrects only what each
     #: recording measures as needing it; `none` renders the picture as recorded.
     picture_policy: Literal["none", "measured", "required"] = "measured"

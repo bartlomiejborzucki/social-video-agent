@@ -337,6 +337,7 @@ def compile_brand_contract(
         music_bed=config.music_bed,
         sfx_policy=config.sfx_policy,
         audio_cleanup_policy=config.audio_cleanup_policy,
+        speech_level_max_gain_db=config.speech_level_max_gain_db,
         picture_policy=config.picture_policy,
         end_style=config.end_style,
         punch_in_words=list(config.punch_in_words),

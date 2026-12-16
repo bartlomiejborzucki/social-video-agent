@@ -6,6 +6,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ### Added
 
+- `speech_level_max_gain_db` in the config (default 6, at most 15): how far
+  the levelling between recordings may move each one, recorded in the
+  manifest and checked by brand QA against that value.
 - `sources takes FILE`: a raw session split into takes at long pauses, with
   each take's times and first words, its stumbles (a word cut off and said
   whole, doubled words, restarts, fillers), the takes that say the same lines

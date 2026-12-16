@@ -27,6 +27,7 @@ from social_video.captions.srt import write_srt, write_vtt
 from social_video.editorial.acoustic import AcousticEdges, file_loader
 from social_video.editorial.compile import compile_plan, fit_to_picture
 from social_video.editorial.draft import draft_edit_plan
+from social_video.edl.levels import MAX_LEVEL_GAIN_DB
 from social_video.edl.render import QUALITIES, Quality, render_edl
 from social_video.edl.timeline import Timeline
 from social_video.errors import ValidationError
@@ -795,6 +796,9 @@ def stage_render(
         quality=q,
         caption_file=base_captions,
         audio_cleanup_policy=cleanup_policy,
+        level_max_gain_db=(
+            contract.speech_level_max_gain_db if contract is not None else MAX_LEVEL_GAIN_DB
+        ),
         caption_fonts_dir=caption_fonts_dir,
         shakes=ffmpeg_shakes,
         voice_reference=voice_reference,

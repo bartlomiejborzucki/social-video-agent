@@ -35,6 +35,7 @@ class SpeechLevels:
     measured: dict[str, float] = field(default_factory=dict)
     gains: dict[str, float] = field(default_factory=dict)
     target: float | None = None
+    max_gain_db: float = MAX_LEVEL_GAIN_DB
 
     @property
     def changed(self) -> bool:
@@ -56,7 +57,7 @@ class SpeechLevels:
             "gain_db": {name: round(v, 1) for name, v in sorted(self.gains.items())},
             "target_lufs": None if self.target is None else round(self.target, 1),
             "spread_after_lu": round(self.spread_after, 1),
-            "max_gain_db": MAX_LEVEL_GAIN_DB,
+            "max_gain_db": self.max_gain_db,
         }
 
     def applied_to(self, edl: EDL) -> EDL:
@@ -79,21 +80,29 @@ class SpeechLevels:
 NO_LEVELS = SpeechLevels()
 
 
-def plan_levels(measured: dict[str, float], seconds: dict[str, float]) -> SpeechLevels:
+def plan_levels(
+    measured: dict[str, float],
+    seconds: dict[str, float],
+    *,
+    max_gain_db: float = MAX_LEVEL_GAIN_DB,
+) -> SpeechLevels:
     """Decide each recording's gain from the levels of them all.
 
     The target is their level weighted by how long each is heard, so the
-    recording that carries the edit moves least.
+    recording that carries the edit moves least. No recording moves further
+    than ``max_gain_db`` (the project's `speech_level_max_gain_db`).
     """
     if len(measured) < 2:
-        return SpeechLevels(measured=dict(measured))
+        return SpeechLevels(measured=dict(measured), max_gain_db=max_gain_db)
     total = sum(seconds.get(name, 0.0) for name in measured)
     if total <= 0:
-        return SpeechLevels(measured=dict(measured))
+        return SpeechLevels(measured=dict(measured), max_gain_db=max_gain_db)
     target = sum(level * seconds.get(name, 0.0) for name, level in measured.items()) / total
     gains = {}
     for name, level in measured.items():
-        gain = max(-MAX_LEVEL_GAIN_DB, min(MAX_LEVEL_GAIN_DB, target - level))
+        gain = max(-max_gain_db, min(max_gain_db, target - level))
         if abs(gain) >= MIN_LEVEL_GAIN_DB:
             gains[name] = round(gain, 2)
-    return SpeechLevels(measured=dict(measured), gains=gains, target=target)
+    return SpeechLevels(
+        measured=dict(measured), gains=gains, target=target, max_gain_db=max_gain_db
+    )
