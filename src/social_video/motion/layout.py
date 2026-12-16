@@ -391,6 +391,28 @@ PIN_REACH_S = 1.5
 MIN_BEAT_LABEL_S = 0.8
 
 
+def scene_spans(edl: EDL) -> list[tuple[str, float, float]]:
+    """Each stretch of the output under one scene name: (beat, start, end).
+
+    A range is one stretch, or several when its ``beat_changes`` rename the
+    scene inside it.
+    """
+    from social_video.edl.timeline import Timeline
+
+    spans: list[tuple[str, float, float]] = []
+    for piece in Timeline(edl).slices:
+        beat, start = piece.range.beat.strip(), piece.output_start
+        for change in piece.range.beat_changes:
+            moment = piece.to_output(change.at)
+            if moment is None or moment <= start:
+                beat = change.beat.strip()
+                continue
+            spans.append((beat, start, moment))
+            beat, start = change.beat.strip(), moment
+        spans.append((beat, start, piece.output_end))
+    return spans
+
+
 def labels_from_beats(edl: EDL) -> tuple[list[MotionElement], list[str]]:
     """One label per scene of the edit, named by its ranges' ``beat``.
 
@@ -399,15 +421,12 @@ def labels_from_beats(edl: EDL) -> tuple[list[MotionElement], list[str]]:
     gives them. Ranges that follow each other with the same beat are one
     scene. Returns the labels and one line per scene left without one.
     """
-    from social_video.edl.timeline import Timeline
-
     scenes: list[tuple[str, float, float]] = []
-    for piece in Timeline(edl).slices:
-        beat = piece.range.beat.strip()
+    for beat, start, end in scene_spans(edl):
         if scenes and scenes[-1][0].casefold() == beat.casefold():
-            scenes[-1] = (scenes[-1][0], scenes[-1][1], piece.output_end)
+            scenes[-1] = (scenes[-1][0], scenes[-1][1], end)
         else:
-            scenes.append((beat, piece.output_start, piece.output_end))
+            scenes.append((beat, start, end))
     made: list[MotionElement] = []
     skipped: list[str] = []
     for beat, start, end in scenes:
@@ -445,7 +464,8 @@ def pin_labels(elements: list[MotionElement], edl: EDL) -> tuple[list[MotionElem
 
     timeline = Timeline(edl)
     total = timeline.duration
-    cuts = [0.0, *(s.output_start for s in timeline.slices[1:]), total]
+    spans = scene_spans(edl)
+    cuts = sorted({0.0, *(start for _beat, start, _end in spans[1:]), total})
 
     def nearest(moment: float) -> float:
         best = min(cuts, key=lambda c: abs(c - moment))
@@ -454,9 +474,9 @@ def pin_labels(elements: list[MotionElement], edl: EDL) -> tuple[list[MotionElem
     pinned: dict[int, tuple[float, float, str]] = {}
     for label in labels(elements):
         key = label.text.strip().casefold()
-        scene = [s for s in timeline.slices if s.range.beat.strip().casefold() == key]
+        scene = [span for span in spans if span[0].casefold() == key]
         if scene:
-            start, end = scene[0].output_start, scene[-1].output_end
+            start, end = scene[0][1], scene[-1][2]
             why = f"the scene with beat {label.text!r}"
         else:
             start, end = nearest(label.start), nearest(min(label.end, total))

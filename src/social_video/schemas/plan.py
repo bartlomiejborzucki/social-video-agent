@@ -25,6 +25,26 @@ class PlanAction(str, Enum):
     INSERT_OVERLAY = "insert_overlay"
 
 
+class PlanBeatChange(Artifact):
+    """The item's scene takes another name from a word, or a moment, inside it.
+
+    The frame's label changes there without splitting the item in two.
+    """
+
+    beat: str = Field(min_length=1, max_length=80)
+    #: The word it changes on, its ``occurrence`` counted inside the item.
+    at_word: str | None = Field(default=None, min_length=1, max_length=60)
+    occurrence: int = Field(default=1, ge=1)
+    #: Or the moment of the recording heard, in its own seconds.
+    at_source: float | None = Field(default=None, ge=0.0)
+
+    @model_validator(mode="after")
+    def _one_anchor(self) -> PlanBeatChange:
+        if (self.at_word is None) == (self.at_source is None):
+            raise ValueError("a beat change is placed by at_word or at_source, one of them")
+        return self
+
+
 class PlanItem(Artifact):
     """One editorial decision about one span of source."""
 
@@ -36,6 +56,9 @@ class PlanItem(Artifact):
     #: Why. Written for a human reader, not a log.
     reason: str = ""
     beat: str = ""
+    #: The scene's name changes inside the item, from a word or a moment on;
+    #: `motion labels` then gives each part its own label.
+    beat_changes: list[PlanBeatChange] = Field(default_factory=list)
     order: int | None = Field(default=None, description="Output position when reordering.")
     cut: str | None = Field(
         default=None,
@@ -86,6 +109,15 @@ class PlanItem(Artifact):
             raise ValueError(f"audio ends at {end}, not after its start {start}")
         if self.cut_padding is not None and not self.force_cut:
             raise ValueError("cut_padding sets the padding of a force_cut join; add force_cut")
+        if self.beat_changes and self.action not in (PlanAction.KEEP, PlanAction.TIGHTEN):
+            raise ValueError("beat_changes name scenes of what is kept; this item is dropped")
+        low, high = self.sound_span
+        for change in self.beat_changes:
+            if change.at_source is not None and not low < change.at_source < high:
+                raise ValueError(
+                    f"beat change {change.beat!r} at {change.at_source:.2f}s is outside the "
+                    f"item, {low:.2f}-{high:.2f}s of {self.sound_source!r}"
+                )
         return self
 
     @property

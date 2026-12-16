@@ -151,6 +151,15 @@ CONTINUOUS = "continuous"
 PUNCH = "punch"
 
 
+class BeatChange(Artifact):
+    """A new scene name from a moment inside a range: its label changes there."""
+
+    #: The moment, in the time of the recording heard (its audio, under an
+    #: ``audio_source``).
+    at: float = Field(ge=0.0)
+    beat: str = Field(min_length=1, max_length=80)
+
+
 class EDLRange(Artifact):
     """One cut: a span of one source, placed in output order."""
 
@@ -170,6 +179,9 @@ class EDLRange(Artifact):
     # upstream defines `quote` and `reason` in its example and then never reads
     # them anywhere in code.
     beat: str = Field(default="", description="Narrative role, e.g. HOOK, POINT, PAYOFF.")
+    #: The scene's name changes inside the range, from each of these on:
+    #: compiled from the plan item's ``beat_changes``.
+    beat_changes: list[BeatChange] = Field(default_factory=list)
     quote: str = Field(default="", description="The words this range contains.")
     reason: str = Field(default="", description="Why this range was chosen or trimmed here.")
     speaker: str | None = None

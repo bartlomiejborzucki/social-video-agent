@@ -14,6 +14,7 @@ from social_video.schemas.edl import (
     CONTINUOUS,
     EDL,
     PUNCH,
+    BeatChange,
     EDLRange,
     ReframeMode,
     VisualFillStrategy,
@@ -155,6 +156,7 @@ def compile_plan(
                 )
             )
 
+    ranges = place_beat_changes(plan, ranges, {sid: transcript}, only=sid)
     if not ranges:
         # Never emit an empty EDL: it would fail schema validation with a less
         # useful message than this one.
@@ -292,6 +294,7 @@ def _compile_items(
             "Check the kept items in edit-plan.json."
         )
     ranges = join_seams(ranges, profile.min_cut_gap, forced=forced)
+    ranges = place_beat_changes(plan, ranges, transcripts)
     _check_tail(edges, transcripts, ranges)
     mode = reframe_mode or ReframeMode(profile.default_reframe)
     return EDL(
@@ -351,6 +354,72 @@ def _keep_forced_edges(
     if end_pad is not None:
         high = min(high, snapped.end)
     return low, high
+
+
+def place_beat_changes(
+    plan: EditPlan,
+    ranges: list[EDLRange],
+    transcripts: dict[str, Transcript],
+    *,
+    only: str | None = None,
+) -> list[EDLRange]:
+    """Put each kept item's ``beat_changes`` on the range that holds its moment.
+
+    A word is looked up among those said inside the item, its ``occurrence``
+    counted there; a moment the edit cut out is an error that names it. With
+    ``only``, the edit is of that one recording, whatever its items call it.
+    """
+    from social_video.motion.anchors import word_key
+
+    placed: dict[int, list[BeatChange]] = {}
+    for number, item in enumerate(plan.items, start=1):
+        if not item.beat_changes or item not in plan.kept:
+            continue
+        low, high = item.sound_span
+        recording = only or item.sound_source
+        heard = transcripts.get(recording)
+        for change in item.beat_changes:
+            if change.at_source is not None:
+                moment = change.at_source
+            else:
+                key = word_key(change.at_word or "")
+                said = [
+                    w.start
+                    for w in (heard.words if heard is not None else [])
+                    if low <= w.start < high and word_key(w.text) == key
+                ]
+                if len(said) < change.occurrence:
+                    raise ValueError(
+                        f"plan item {number}: beat change {change.beat!r} is on "
+                        f"{change.at_word!r} (occurrence {change.occurrence}), which is said "
+                        f"{len(said)} time(s) in {recording!r} between {low:.2f}s "
+                        f"and {high:.2f}s"
+                    )
+                moment = said[change.occurrence - 1]
+            holder = next(
+                (
+                    index
+                    for index, rng in enumerate(ranges)
+                    if (rng.audio_source or rng.source) == recording
+                    and rng.effective_audio_start <= moment < rng.effective_audio_end
+                ),
+                None,
+            )
+            if holder is None:
+                raise ValueError(
+                    f"plan item {number}: beat change {change.beat!r} at {moment:.2f}s of "
+                    f"{recording!r} falls in a part the edit cuts out; move it to a "
+                    "moment that is kept"
+                )
+            placed.setdefault(holder, []).append(
+                BeatChange(at=round(moment, 4), beat=change.beat.strip())
+            )
+    return [
+        rng.model_copy(update={"beat_changes": sorted(placed[index], key=lambda c: c.at)})
+        if index in placed
+        else rng
+        for index, rng in enumerate(ranges)
+    ]
 
 
 def join_seams(

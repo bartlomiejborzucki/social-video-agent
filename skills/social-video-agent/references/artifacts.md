@@ -84,6 +84,12 @@ place in the list), and may add:
   "crop_width": 1080, "crop_height": 1920, "keyframes": [{"t": 0, "x": 420,
   "y": 0}], "reason": "..."}`.
 - `beat` — the scene's name; a `label` with the same text spans that scene.
+- `beat_changes` — the scene takes another name inside the item, without
+  splitting it: `[{"at_word": "Kasia", "beat": "Odpowiedź Kasi"}]` (the
+  word's `occurrence` counted inside the item) or `{"at_source": 12.4, ...}`
+  (seconds of the recording heard). `compile` puts each on its range of
+  `edl.json`; a word the item does not say, or a moment the edit cuts out, is
+  an error.
 - `zoom` (1.0–2.0), `speed` (0.25–4) and `grade` — carried onto every range
   the item compiles to. Under an `audio_source`, `speed` retimes only the
   picture: the voice keeps its pace and sets the length.

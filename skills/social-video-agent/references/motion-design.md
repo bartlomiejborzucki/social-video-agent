@@ -168,7 +168,9 @@ is drawn, on both renderers:
 `motion labels -w WORKSPACE` writes one label per scene of the edit, named by
 the `beat` of its ranges and timed by the compiled edit: give each kept item of
 the plan a `beat` and no label time has to be worked out. Labels with other
-texts are kept (`--replace` drops them).
+texts are kept (`--replace` drops them). To change the label inside one item
+-- Ania's question, then Kasia's answer in the same take -- give the item
+`beat_changes` instead of splitting it (artifacts.md).
 
 A title is fitted to its tab, measured with the brand font: it keeps the
 frame's size when it fits, shrinks (at most to 60 %) when it does not, and is
