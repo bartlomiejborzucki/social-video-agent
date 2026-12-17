@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and s
 
 ## [Unreleased]
 
+## [2.14.1] - 2026-12-17
+
 ### Security
 
 - `semver` is forced to 7.8.6 or later through an npm override: Remotion's
