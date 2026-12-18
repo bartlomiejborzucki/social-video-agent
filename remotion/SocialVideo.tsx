@@ -60,6 +60,23 @@ const useProjectFont = (family: string, source: string | null): void => {
   }, [family, handle, source]);
 };
 
+/** Hebrew, Arabic (Persian, Urdu, ...), Syriac, Thaana and their presentation forms. */
+const RTL_CHARACTER = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const LATIN_CHARACTER = /[A-Za-zÀ-ɏ]/;
+
+/**
+ * Whether a caption line is set right to left: its first letter decides, as in
+ * the Unicode paragraph rule, so a Persian line with a Latin brand name stays
+ * right to left and an English line with one Arabic word stays left to right.
+ */
+const isRtlText = (text: string): boolean => {
+  for (const ch of text) {
+    if (RTL_CHARACTER.test(ch)) return true;
+    if (LATIN_CHARACTER.test(ch)) return false;
+  }
+  return false;
+};
+
 /**
  * Draw one cue exactly as Python measured it.
  *
@@ -144,7 +161,18 @@ const Caption: React.FC<{
             key={`line-${cue.index}-${index}`}
             // `pre` keeps the measured break: the browser must not re-wrap a
             // line Python already fitted, and must not collapse its spaces.
-            style={{whiteSpace: 'pre', position: 'relative'}}
+            // Words are inline-blocks, which a line in the default left-to-right
+            // direction places in logical order from the left: a right-to-left
+            // script then reads backwards. `direction` puts the first word on
+            // the right; `isolate` keeps neighbouring lines and boxes from
+            // influencing its bidi resolution.
+            style={{
+              whiteSpace: 'pre',
+              position: 'relative',
+              ...(isRtlText(line.text ?? line.words?.map((w) => w.text).join(' ') ?? '')
+                ? {direction: 'rtl' as const, unicodeBidi: 'isolate' as const}
+                : {}),
+            }}
           >
             {line.words && line.words.length > 0 ? (
               <ActiveWords
